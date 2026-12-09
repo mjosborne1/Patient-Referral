@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.4.0 (2026-12-09)
+
+### Features
+
+- **ui**: Named FHIR connection profiles with a sidebar context selector
+  ([`2f5b009`](https://github.com/mjosborne1/Patient-Referral/commit/2f5b009028d2955c9d004df9b611798c3a23f5f8))
+
+
 ## v1.3.0 (2026-12-09)
 
 ### Features
