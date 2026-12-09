@@ -347,3 +347,18 @@ def test_transfer_unknown_requisition_is_404(client, requests_mock):
     mock_requisition(requests_mock, groups=[], includes=[])
     op = requests_mock.post(f"{BASE}/Task/$transfer", json={})
     assert _post(client).status_code == 404 and not op.called
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_transfer_auth_refusal_explains_the_account_is_not_permitted(client, requests_mock, status):
+    # The IG reports client-system refusal as HTTP 401/403, not as a transfer result code.
+    mock_requisition(requests_mock, groups=[group_task()], children=[child("c1", "s1")], service_requests=[sr("s1")])
+    requests_mock.get(f"{BASE}/Organization/kununurra-pathology", json=KUNUNURRA)
+    requests_mock.post(f"{BASE}/Task/$transfer", status_code=status, json={
+        "resourceType": "OperationOutcome", "issue": [{"severity": "error", "code": "processing",
+                                                       "diagnostics": "Access denied"}]})
+
+    result = _post(client).get_json()["result"]
+
+    assert result["code"] is None and result["severity"] == "danger"
+    assert "Access denied" in result["message"] and "filler" in result["message"]

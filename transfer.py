@@ -142,4 +142,9 @@ def outcome_message(status, body):
     issues = body.get('issue', []) if isinstance(body, dict) else []
     detail = '; '.join(i.get('diagnostics') or i.get('details', {}).get('text') or i.get('code', '')
                        for i in issues)
-    return f'The server returned HTTP {status}' + (f': {detail}' if detail else '.')
+    message = f'The server returned HTTP {status}' + (f': {detail}' if detail else '.')
+    if status in (401, 403):
+        # The IG reports client-system refusal as 401/403, not as a transfer result code.
+        message += (' The server did not let this account call $transfer. The receiving filler calls it, '
+                    'so connect with a filler system\'s credentials (FHIR Server Settings).')
+    return message

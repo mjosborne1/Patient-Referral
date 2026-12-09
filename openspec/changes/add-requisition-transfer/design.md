@@ -90,3 +90,8 @@ system that `bundler.py` and `referral_bundler.py` write to `Task.groupIdentifie
 - The live server (Smile CDR 2026.11.R01) advertises `Task` operations `transfer`,
   `patient-view` and `patient-view-all`, and the `ServiceRequest` operation `filler-view`.
 - 73 of 83 group Tasks reference their owner literally; 10 have no owner (the unassigned flow).
+- **Live run, 2026-12-09:** `$transfer` of `26-334580` to `kununurra-pathology` as `erequest-placer`
+  returned **HTTP 403** (OperationOutcome "Access denied"). Nothing changed: the group Task is still
+  versionId 1, owned by Bathurst. The server lets only filler-side accounts call the operation,
+  which matches the IG (the receiving filler invokes it). The app now explains 401/403 and points
+  to FHIR Server Settings. A successful run needs a filler-capable account.
