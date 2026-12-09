@@ -54,3 +54,36 @@ def test_owners_on_later_pages_are_included(client, requests_mock):
 
     assert {o["name"]: o["type"] for o in orgs} == {
         "Coral Coast Pathology": "pathology", "Moreton Bay Imaging Partners": "radiology"}
+
+
+ABS = "http://www.abs.gov.au/ausstats/abs@.nsf/mf/1292.0"
+
+
+def _org_codings(org_id, name, codings):
+    return {"resourceType": "Organization", "id": org_id, "name": name,
+            "identifier": [{"system": HPIO, "value": f"800362{org_id}"}],
+            "type": [{"coding": codings}]}
+
+
+def test_snomed_code_wins_over_an_earlier_mixed_abs_display(client, requests_mock):
+    # Seen live (Sunshine Radiology): ABS 8520 "Pathology and Diagnostic Imaging Services" comes
+    # before the SNOMED imaging code, and used to classify every such radiology org as pathology.
+    org = _org_codings("0004", "Sunshine Radiology", [
+        {"system": ABS, "code": "8520", "display": "Pathology and Diagnostic Imaging Services"},
+        {"system": SCT, "code": "708175003", "display": "Diagnostic imaging service"}])
+    requests_mock.get(f"{BASE}/Task", json={"resourceType": "Bundle", "entry": [{"resource": org}]})
+
+    [result] = client.get("/api/organisations/with-tasks", headers=HEADERS).get_json()
+
+    assert result["type"] == "radiology"
+
+
+@pytest.mark.parametrize("name,expected", [("Coastal Radiology", "radiology"), ("Coastal Pathology", "pathology")])
+def test_mixed_display_without_snomed_falls_back_to_the_name(client, requests_mock, name, expected):
+    org = _org_codings("0005", name, [
+        {"system": ABS, "code": "8520", "display": "Pathology and Diagnostic Imaging Services"}])
+    requests_mock.get(f"{BASE}/Task", json={"resourceType": "Bundle", "entry": [{"resource": org}]})
+
+    [result] = client.get("/api/organisations/with-tasks", headers=HEADERS).get_json()
+
+    assert result["type"] == expected

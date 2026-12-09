@@ -72,6 +72,10 @@ def _is_group_task(resource):
         t.get('system') == system and t.get('code') == code for t in resource.get('meta', {}).get('tag', []))
 
 
+def _hpio(org):
+    return next((i.get('value') for i in org.get('identifier', []) if i.get('system', '').endswith('/hpio/1.0')), '')
+
+
 def _system_label(system):
     if system.startswith(HPIO_SCOPED_ORDER_NAMESPACE):
         return f"Placer HPI-O {system[len(HPIO_SCOPED_ORDER_NAMESPACE):]}"
@@ -203,7 +207,7 @@ def targets():
     except requests.RequestException as err:
         return jsonify({'error': f'FHIR server unreachable: {err}'}), 502
     orgs = [{'id': o['id'], 'name': o.get('name') or o['id'], 'kind': kind,
-             'hpio': next((i.get('value') for i in o.get('identifier', []) if i.get('system', '').endswith('/hpio/1.0')), '')}
+             'hpio': _hpio(o)}
             for o in _resources(bundle, 'Organization') if org_kind(o) == kind]
     return jsonify(sorted(orgs, key=lambda o: o['name'].lower()))
 
@@ -270,7 +274,7 @@ def transfer():
     logging.info(f"$transfer {value} -> Organization/{org_id}: HTTP {resp.status_code} {result['code']}")
     return jsonify({
         'kind': kind,
-        'target': {'id': org_id, 'name': target.get('name') or org_id},
+        'target': {'id': org_id, 'name': target.get('name') or org_id, 'hpio': _hpio(target)},
         'previous_owner': found['owner'],
         'result': result,
         'exchange': {'request': {'method': 'POST', 'url': url, 'body': params},

@@ -288,7 +288,8 @@ def test_transfer_posts_parameters_and_returns_exchange(client, requests_mock):
     assert data["result"]["code"] == "ok" and data["result"]["group_task"] == "Task/new1"
     assert data["exchange"]["request"]["body"] == sent
     assert data["exchange"]["response"] == {"status": 200, "body": response}
-    assert data["target"]["id"] == "kununurra-pathology" and data["kind"] == "pathology"
+    assert data["target"] == {"id": "kununurra-pathology", "name": "Kununurra Pathology", "hpio": "8003620000000001"}
+    assert data["kind"] == "pathology"
 
 
 def test_transfer_refuses_kind_mismatch_without_calling_the_operation(client, requests_mock):

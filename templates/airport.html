@@ -1501,12 +1501,13 @@ function renderTransferOutcome(status, data) {
     exchange.classList.remove('d-none');
 
     if (r.code === 'ok' || r.code === 'already-fulfiller') {
-        showTransferOnBoard(data.kind, data.target.id, r.group_task);
+        showTransferOnBoard(data.kind, data.target, r.group_task);
     }
 }
 
 // Switch the board to the receiving organisation and highlight its group Task.
-function showTransferOnBoard(kind, orgId, groupTaskRef) {
+// The board merges duplicate Organization resources by HPI-O, so match on it before the id.
+function showTransferOnBoard(kind, target, groupTaskRef) {
     pendingHighlightTaskId = groupTaskRef ? groupTaskRef.split('/').pop() : null;
     const radio = transferEl(kind === 'pathology' ? 'contextPathology' : 'contextRadiology');
     radio.checked = true;
@@ -1515,7 +1516,10 @@ function showTransferOnBoard(kind, orgId, groupTaskRef) {
     loadOrganisations().then(() => {
         const select = transferEl('organisationSelect');
         const option = [...select.options].find(o => {
-            try { return o.value && JSON.parse(o.value).id === orgId; } catch (e) { return false; }
+            try {
+                const org = o.value && JSON.parse(o.value);
+                return org && ((target.hpio && org.identifier === target.hpio) || org.id === target.id);
+            } catch (e) { return false; }
         });
         if (option) {
             select.value = option.value;

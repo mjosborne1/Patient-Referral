@@ -23,7 +23,7 @@ from mermaid_generator import generate_mermaid
 from booking_routes import booking_bp
 from hcpd_routes import hcpd_bp
 from transfer_routes import transfer_bp
-from transfer import PATHOLOGY_TYPE_CODES, RADIOLOGY_TYPE_CODES
+from transfer import PATHOLOGY_TYPE_CODES, RADIOLOGY_TYPE_CODES, board_org_type
 from version import __version__
 
 
@@ -2851,37 +2851,10 @@ def get_organisations_with_tasks():
                 org_id = resource.get('id', '')
                 identifier = resource.get('identifier', [])
                 
-                # Extract organisation type from type array
-                org_type = 'other'
-                org_type_display = ''
-                for type_obj in resource.get('type', []):
-                    for coding in type_obj.get('coding', []):
-                        code = coding.get('code', '')
-                        display = coding.get('display', '')
-                        # Type codes are SNOMED (numeric); fall back to display text for other systems
-                        display_lower = display.lower()
-                        if code in PATHOLOGY_TYPE_CODES or 'patholog' in display_lower or 'laboratory' in display_lower:
-                            org_type = 'pathology'
-                            org_type_display = display or 'Pathology'
-                            break
-                        elif code in RADIOLOGY_TYPE_CODES or 'radiolog' in display_lower or 'imaging' in display_lower:
-                            org_type = 'radiology'
-                            org_type_display = display or 'Radiology'
-                            break
-                    if org_type != 'other':
-                        break
-                
-                # Also check the name for type hints if type wasn't found
+                # SNOMED type codes first; text hints only when there is none (see board_org_type)
+                org_type, org_type_display = board_org_type(resource)
                 org_name = resource.get('name', 'Unknown')
-                if org_type == 'other':
-                    name_lower = org_name.lower()
-                    if 'pathology' in name_lower or 'laboratory' in name_lower or 'lab ' in name_lower:
-                        org_type = 'pathology'
-                        org_type_display = 'Pathology'
-                    elif 'radiology' in name_lower or 'imaging' in name_lower or 'x-ray' in name_lower:
-                        org_type = 'radiology'
-                        org_type_display = 'Radiology'
-                
+
                 if identifier:
                     id_obj = identifier[0]
                     id_value = id_obj.get('value', '')

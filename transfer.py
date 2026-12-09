@@ -67,6 +67,31 @@ def org_kind(org):
     return None
 
 
+_KIND_HINTS = {'pathology': ('patholog', 'laborator', 'lab '), 'radiology': ('radiolog', 'imaging', 'x-ray')}
+
+
+def board_org_type(org):
+    """(pathology | radiology | other, display) for the airport board.
+
+    SNOMED type codes decide first, whatever their position among the codings. Without one, text hints
+    from the type displays, then the name, are used; a hint naming both kinds (e.g. ABS 8520
+    "Pathology and Diagnostic Imaging Services") is ignored.
+    """
+    kind = org_kind(org)
+    if kind:
+        display = next((c.get('display') for t in org.get('type', []) for c in t.get('coding', [])
+                        if c.get('code') in ORG_TYPE_CODES[kind]), None)
+        return kind, display or kind.capitalize()
+    hints = [c.get('display', '') for t in org.get('type', []) for c in t.get('coding', [])]
+    hints += [t.get('text', '') for t in org.get('type', [])] + [org.get('name', '')]
+    for hint in hints:
+        lowered = f"{hint.lower()} "
+        matched = [k for k, words in _KIND_HINTS.items() if any(w in lowered for w in words)]
+        if len(matched) == 1:
+            return matched[0], matched[0].capitalize()
+    return 'other', ''
+
+
 def _instant(value):
     if not value:
         return datetime.min.replace(tzinfo=timezone.utc)
