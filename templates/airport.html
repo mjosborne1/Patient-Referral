@@ -212,41 +212,6 @@ let currentDetailTaskId = null;
 let allOrganisations = []; // Store all organisations for filtering
 const pageSize = 20;
 
-// Helper function to get FHIR headers from localStorage
-function getFhirHeaders() {
-    const headers = {
-        'Content-Type': 'application/json'
-    };
-    
-    const serverUrl = localStorage.getItem('fhir_server_url');
-    if (serverUrl) headers['X-FHIR-Server-URL'] = serverUrl;
-
-    const authMode = localStorage.getItem('fhirAuthMode') || 'none';
-    if (authMode === 'basic') {
-        const username = localStorage.getItem('fhirUsername');
-        const password = localStorage.getItem('fhirPassword');
-        if (username) headers['X-FHIR-Username'] = username;
-        if (password) headers['X-FHIR-Password'] = password;
-    } else if (authMode === 'smart') {
-        const token = localStorage.getItem('smart_access_token');
-        if (token) headers['X-FHIR-Bearer-Token'] = token;
-    }
-    // Legacy support
-    if (!localStorage.getItem('fhirAuthMode')) {
-        const username = localStorage.getItem('fhirUsername');
-        const password = localStorage.getItem('fhirPassword');
-        if (username) headers['X-FHIR-Username'] = username;
-        if (password) headers['X-FHIR-Password'] = password;
-    }
-    
-    console.log('FHIR Headers being sent:', {
-        'X-FHIR-Server-URL': serverUrl ? '***set***' : 'not set',
-        'Auth-Mode': authMode
-    });
-    
-    return headers;
-}
-
 // Task status transitions - matches backend TASK_STATUS_TRANSITIONS
 const TASK_STATUS_TRANSITIONS = {
     'draft': ['requested', 'cancelled'],
@@ -358,7 +323,7 @@ function loadOrganisations() {
     loader.style.display = 'none'; // Keep hidden - don't show spinner
     
     return fetch('/api/organisations/with-tasks', {
-        headers: getFhirHeaders()
+        headers: fhirHeaders({'Content-Type': 'application/json'})
     })
         .then(response => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -496,7 +461,7 @@ function loadTasks() {
     console.log(`[DEBUG ${callTimestamp}] Current organisation:`, currentOrganisation);
     
     fetch(url, {
-        headers: getFhirHeaders()
+        headers: fhirHeaders({'Content-Type': 'application/json'})
     })
         .then(response => {
             if (!response.ok) {
@@ -753,7 +718,7 @@ function updateTaskStatus(taskId, newStatus) {
     formData.append('newStatus', newStatus);
     
     // Get FHIR headers but don't set Content-Type (browser will set it for FormData)
-    const headers = getFhirHeaders();
+    const headers = fhirHeaders({'Content-Type': 'application/json'});
     delete headers['Content-Type']; // Remove Content-Type so browser sets it with boundary for multipart/form-data
     
     fetch(`/api/task-groups/${taskId}/status`, {
@@ -818,7 +783,7 @@ function updateBusinessStatus(taskId, newBusinessStatus) {
     formData.append('context', currentRequestContext);
     
     // Get FHIR headers but don't set Content-Type (browser will set it for FormData)
-    const headers = getFhirHeaders();
+    const headers = fhirHeaders({'Content-Type': 'application/json'});
     delete headers['Content-Type'];
     
     fetch(`/api/task-groups/${taskId}/business-status`, {
@@ -1250,7 +1215,7 @@ function openTransfer(requisition, system) {
 }
 
 function loadTransferRequisitions() {
-    fetch('/api/transfer/requisitions', {headers: getFhirHeaders()})
+    fetch('/api/transfer/requisitions', {headers: fhirHeaders({'Content-Type': 'application/json'})})
         .then(r => r.ok ? r.json() : [])
         .then(values => {
             transferEl('transferRequisitionList').innerHTML =
@@ -1269,7 +1234,7 @@ function lookupRequisition(system) {
 
     const params = new URLSearchParams({requisition: value});
     if (system) params.set('system', system);
-    fetch(`/api/transfer/lookup?${params}`, {headers: getFhirHeaders()})
+    fetch(`/api/transfer/lookup?${params}`, {headers: fhirHeaders({'Content-Type': 'application/json'})})
         .then(r => r.json().then(body => ({status: r.status, body})))
         .then(({status, body}) => {
             if (status === 404) {
@@ -1369,7 +1334,7 @@ function loadTransferTargets(d) {
         transferEl('transferOtherPlacerSystem').textContent = d.system_label;
         transferEl('transferOtherPlacer').classList.remove('d-none');
     }
-    fetch(`/api/transfer/targets?kind=${encodeURIComponent(d.kind)}`, {headers: getFhirHeaders()})
+    fetch(`/api/transfer/targets?kind=${encodeURIComponent(d.kind)}`, {headers: fhirHeaders({'Content-Type': 'application/json'})})
         .then(r => r.json())
         .then(orgs => {
             if (!Array.isArray(orgs) || orgs.length === 0) {
@@ -1410,7 +1375,7 @@ function submitTransfer() {
         organization: transferEl('transferTarget').value,
         confirm_other_placer: transferEl('transferOtherPlacerConfirm').checked,
     };
-    fetch('/api/transfer', {method: 'POST', headers: getFhirHeaders(), body: JSON.stringify(body)})
+    fetch('/api/transfer', {method: 'POST', headers: fhirHeaders({'Content-Type': 'application/json'}), body: JSON.stringify(body)})
         .then(r => r.json().then(data => ({status: r.status, data})))
         .then(({status, data}) => renderTransferOutcome(status, data))
         .catch(err => renderTransferOutcome(0, {error: err.message}))

@@ -166,7 +166,32 @@
         select.addEventListener('change', () => activate(select.value));
     }
 
+    // The X-FHIR-* headers for the active connection, merged over `extra` (e.g. Content-Type).
+    // The server reads these to pick the FHIR server and credentials (fhirutils.py).
+    function fhirHeaders(extra) {
+        const headers = {...(extra || {})};
+        const url = localStorage.getItem('fhir_server_url');
+        if (url) headers['X-FHIR-Server-URL'] = url;
+        const authMode = localStorage.getItem('fhirAuthMode') ||
+            (localStorage.getItem('useFhirAuth') === 'true' ? 'basic' : 'none');
+        if (authMode === 'basic') {
+            const username = localStorage.getItem('fhirUsername');
+            const password = localStorage.getItem('fhirPassword');
+            if (username && password) {
+                headers['X-FHIR-Username'] = username;
+                headers['X-FHIR-Password'] = password;
+            }
+        } else if (authMode === 'smart') {
+            const token = localStorage.getItem('smart_access_token');
+            if (token) headers['X-FHIR-Bearer-Token'] = token;
+        }
+        return headers;
+    }
+
     migrate();
+    window.fhirHeaders = fhirHeaders;
+    // Every htmx request carries the active connection's headers.
+    document.addEventListener('htmx:configRequest', evt => Object.assign(evt.detail.headers, fhirHeaders()));
     window.FhirProfiles = {list, find, activeName, apply, activate, save, remove, uniqueName,
                            fromActiveKeys, clearSmartToken, renderSelect};
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSidebar);

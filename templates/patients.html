@@ -177,43 +177,11 @@ function loadPage(page) {
     }
     
     // Use fetch instead of htmx.ajax for more reliable handling
-    // Get the FHIR server URL from localStorage to match HTMX behavior
-    const headers = {
+    const headers = fhirHeaders({
         'HX-Request': 'true',
         'HX-Target': '#patients-table-body'
-    };
-    
-    // Add FHIR server URL header if available (matching HTMX configRequest behavior)
-    const fhirServerUrl = localStorage.getItem('fhir_server_url');
-    if (fhirServerUrl) {
-        headers['X-FHIR-Server-URL'] = fhirServerUrl;
-    }
-    
-    // Add auth credentials based on auth mode
-    const authMode = localStorage.getItem('fhirAuthMode') || 'none';
-    if (authMode === 'basic') {
-        const username = localStorage.getItem('fhirUsername');
-        const password = localStorage.getItem('fhirPassword');
-        if (username && password) {
-            headers['X-FHIR-Username'] = username;
-            headers['X-FHIR-Password'] = password;
-        }
-    } else if (authMode === 'smart') {
-        const token = localStorage.getItem('smart_access_token');
-        if (token) {
-            headers['X-FHIR-Bearer-Token'] = token;
-        }
-    }
-    // Legacy support
-    if (!localStorage.getItem('fhirAuthMode') && localStorage.getItem('useFhirAuth') === 'true') {
-        const username = localStorage.getItem('fhirUsername');
-        const password = localStorage.getItem('fhirPassword');
-        if (username && password) {
-            headers['X-FHIR-Username'] = username;
-            headers['X-FHIR-Password'] = password;
-        }
-    }
-    
+    });
+
     fetch(url, {
         method: 'GET',
         headers: headers

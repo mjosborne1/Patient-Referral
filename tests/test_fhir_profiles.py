@@ -39,3 +39,30 @@ def test_airport_has_no_outdated_settings_modal(client):
     assert 'id="fhirServerModal"' not in html
     assert "saveFhirSettings" not in html
     assert "'fhirServerUrl'" not in html
+
+
+# ── Shared fhirHeaders() helper ────────────────────────────────────────────────
+from pathlib import Path  # noqa: E402
+
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+PROFILES_JS = Path(__file__).resolve().parent.parent / "static" / "fhir_profiles.js"
+HEADER_PAGES = ["index.html", "airport.html", "filler_dashboard.html", "filler_imaging.html",
+                "directory_import.html", "patients.html", "patient_details.html"]
+
+
+def test_fhir_profiles_js_provides_fhir_headers_and_the_htmx_hook():
+    js = PROFILES_JS.read_text()
+
+    assert "window.fhirHeaders = fhirHeaders" in js
+    assert "htmx:configRequest" in js
+
+
+@pytest.mark.parametrize("template", HEADER_PAGES)
+def test_pages_use_the_shared_helper_instead_of_their_own_copy(template):
+    html = (TEMPLATES / template).read_text()
+
+    assert "X-FHIR-Username" not in html
+    assert "X-FHIR-Server-URL" not in html
+    assert "htmx:configRequest" not in html
+    for old_helper in ("getFhirHeaders", "_fillerHeaders", "bookingFhirHeaders"):
+        assert old_helper not in html

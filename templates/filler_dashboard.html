@@ -82,55 +82,6 @@
     </main>
 
     <script>
-    // Inject FHIR server URL and auth headers on every HTMX request,
-    // matching the pattern used by index.html so the filler routes
-    // hit the same server the user configured in Settings.
-    document.body.addEventListener('htmx:configRequest', function(evt) {
-        var fhirServerUrl = localStorage.getItem('fhir_server_url');
-        if (fhirServerUrl) evt.detail.headers['X-FHIR-Server-URL'] = fhirServerUrl;
-
-        var authMode = localStorage.getItem('fhirAuthMode') || 'none';
-        if (authMode === 'basic') {
-            var username = localStorage.getItem('fhirUsername');
-            var password = localStorage.getItem('fhirPassword');
-            if (username && password) {
-                evt.detail.headers['X-FHIR-Username'] = username;
-                evt.detail.headers['X-FHIR-Password'] = password;
-            }
-        } else if (authMode === 'smart') {
-            var token = localStorage.getItem('smart_access_token');
-            if (token) evt.detail.headers['X-FHIR-Bearer-Token'] = token;
-        }
-        // Legacy basic-auth fallback
-        if (!localStorage.getItem('fhirAuthMode') && localStorage.getItem('useFhirAuth') === 'true') {
-            var u = localStorage.getItem('fhirUsername');
-            var p = localStorage.getItem('fhirPassword');
-            if (u && p) { evt.detail.headers['X-FHIR-Username'] = u; evt.detail.headers['X-FHIR-Password'] = p; }
-        }
-    });
-
-    function _fillerHeaders(contentType) {
-        var h = {};
-        if (contentType) h['Content-Type'] = contentType;
-        var fhirServerUrl = localStorage.getItem('fhir_server_url');
-        if (fhirServerUrl) h['X-FHIR-Server-URL'] = fhirServerUrl;
-        var authMode = localStorage.getItem('fhirAuthMode') || 'none';
-        if (authMode === 'basic') {
-            var u = localStorage.getItem('fhirUsername');
-            var p = localStorage.getItem('fhirPassword');
-            if (u && p) { h['X-FHIR-Username'] = u; h['X-FHIR-Password'] = p; }
-        } else if (authMode === 'smart') {
-            var token = localStorage.getItem('smart_access_token');
-            if (token) h['X-FHIR-Bearer-Token'] = token;
-        }
-        if (!localStorage.getItem('fhirAuthMode') && localStorage.getItem('useFhirAuth') === 'true') {
-            var u2 = localStorage.getItem('fhirUsername');
-            var p2 = localStorage.getItem('fhirPassword');
-            if (u2 && p2) { h['X-FHIR-Username'] = u2; h['X-FHIR-Password'] = p2; }
-        }
-        return h;
-    }
-
     function initTooltips(container) {
         (container || document.body).querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(el) {
             var parts = [];
@@ -156,7 +107,7 @@
         var labelEl = document.getElementById('inboxStatusLabel');
         if (labelEl) labelEl.textContent = label;
         var url = '/filler/tasks' + (filter ? '?status=' + encodeURIComponent(filter) : '');
-        fetch(url, {headers: _fillerHeaders()})
+        fetch(url, {headers: fhirHeaders()})
             .then(function(resp) { return resp.text(); })
             .then(function(html) {
                 var el = document.getElementById('fillerTaskList');
@@ -165,7 +116,7 @@
     }
 
     function viewTask(taskId) {
-        fetch('/filler/task/' + taskId, {headers: _fillerHeaders()})
+        fetch('/filler/task/' + taskId, {headers: fhirHeaders()})
             .then(function(resp) { return resp.text(); })
             .then(function(html) {
                 var el = document.getElementById('fillerDetail');
@@ -186,12 +137,12 @@
         }
         fetch('/filler/task/' + taskId + '/status', {
             method: 'POST',
-            headers: _fillerHeaders('application/x-www-form-urlencoded'),
+            headers: fhirHeaders({'Content-Type': 'application/x-www-form-urlencoded'}),
             body: new URLSearchParams({status: newStatus, status_reason: statusReason})
         }).then(function(resp) {
             if (resp.ok) {
                 refreshTaskList();
-                fetch('/filler/task/' + taskId, {headers: _fillerHeaders()})
+                fetch('/filler/task/' + taskId, {headers: fhirHeaders()})
                     .then(function(r) { return r.text(); })
                     .then(function(html) {
                         var el = document.getElementById('fillerDetail');

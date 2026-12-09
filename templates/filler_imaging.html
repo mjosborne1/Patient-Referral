@@ -143,36 +143,9 @@
     </main>
 
     <script>
-    // Inject FHIR server URL and auth headers on every HTMX request,
-    // matching the pattern used by filler_dashboard.html.
-    function bookingFhirHeaders() {
-        var h = {};
-        var fhirServerUrl = localStorage.getItem('fhir_server_url');
-        if (fhirServerUrl) h['X-FHIR-Server-URL'] = fhirServerUrl;
-        var authMode = localStorage.getItem('fhirAuthMode') || 'none';
-        if (authMode === 'basic') {
-            var u = localStorage.getItem('fhirUsername');
-            var p = localStorage.getItem('fhirPassword');
-            if (u && p) { h['X-FHIR-Username'] = u; h['X-FHIR-Password'] = p; }
-        } else if (authMode === 'smart') {
-            var token = localStorage.getItem('smart_access_token');
-            if (token) h['X-FHIR-Bearer-Token'] = token;
-        }
-        // Legacy basic-auth fallback
-        if (!localStorage.getItem('fhirAuthMode') && localStorage.getItem('useFhirAuth') === 'true') {
-            var lu = localStorage.getItem('fhirUsername');
-            var lp = localStorage.getItem('fhirPassword');
-            if (lu && lp) { h['X-FHIR-Username'] = lu; h['X-FHIR-Password'] = lp; }
-        }
-        return h;
-    }
-
-    document.body.addEventListener('htmx:configRequest', function(evt) {
-        Object.assign(evt.detail.headers, bookingFhirHeaders());
-    });
 
     // Filler organisations are those that own group Tasks (same source as the airport board).
-    fetch('/api/organisations/with-tasks', { headers: bookingFhirHeaders() })
+    fetch('/api/organisations/with-tasks', { headers: fhirHeaders() })
         .then(function(r) { return r.ok ? r.json() : []; })
         .then(function(orgs) {
             var select = document.getElementById('organisationSelect');

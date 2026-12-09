@@ -46,7 +46,15 @@ only be done from the index page.
    - Switching profile clears any SMART access token, both in the browser and through
      `/smart/logout`. A token from one context is never sent in another.
    - SMART settings (client ID, scopes, endpoints) are kept per profile.
-7. **Clean-up.**
+7. **Shared headers (follow-up, 2026-12-10).**
+   - `fhir_profiles.js` provides `fhirHeaders(extra)`, which returns the X-FHIR-* headers for
+     the active connection merged over `extra`.
+   - The same file adds one `htmx:configRequest` hook that sets those headers on every htmx
+     request.
+   - The per-page copies are removed: the htmx listeners in index, filler dashboard, filler
+     imaging and directory import; `_fillerHeaders`, `bookingFhirHeaders` and airport's
+     `getFhirHeaders`; and the inline blocks in `patients.html` and `patient_details.html`.
+8. **Clean-up.**
    - Remove the airport page's outdated FHIR settings modal and `saveFhirSettings`.
    - Remove its fallback to the old `fhirServerUrl` key.
 
@@ -56,4 +64,3 @@ only be done from the index page.
 - Roles (placer or filler) that the app acts on.
 - Per-profile ordering practitioner.
 - Per-profile SMART tokens.
-- A shared `fhirHeaders()` helper replacing each page's header code (possible follow-up).

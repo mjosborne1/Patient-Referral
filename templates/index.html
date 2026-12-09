@@ -348,43 +348,6 @@
             }
         })();
 
-        // Global HTMX configuration to add FHIR server URL and auth headers to all requests
-        document.body.addEventListener('htmx:configRequest', function(evt) {
-            const fhirServerUrl = localStorage.getItem('fhir_server_url');
-            if (fhirServerUrl) {
-                evt.detail.headers['X-FHIR-Server-URL'] = fhirServerUrl;
-            }
-
-            const authMode = localStorage.getItem('fhirAuthMode') || 'none';
-
-            if (authMode === 'basic') {
-                // Basic Auth
-                const username = localStorage.getItem('fhirUsername');
-                const password = localStorage.getItem('fhirPassword');
-                if (username && password) {
-                    evt.detail.headers['X-FHIR-Username'] = username;
-                    evt.detail.headers['X-FHIR-Password'] = password;
-                }
-            } else if (authMode === 'smart') {
-                // SMART Bearer Token
-                const token = localStorage.getItem('smart_access_token');
-                if (token) {
-                    evt.detail.headers['X-FHIR-Bearer-Token'] = token;
-                }
-            }
-            // 'none' mode: no auth headers sent
-
-            // Support legacy useFhirAuth setting (migrate on next settings save)
-            if (!localStorage.getItem('fhirAuthMode') && localStorage.getItem('useFhirAuth') === 'true') {
-                const username = localStorage.getItem('fhirUsername');
-                const password = localStorage.getItem('fhirPassword');
-                if (username && password) {
-                    evt.detail.headers['X-FHIR-Username'] = username;
-                    evt.detail.headers['X-FHIR-Password'] = password;
-                }
-            }
-        });
-
         document.addEventListener('htmx:beforeSwap', function(event) {
             // If we're loading the dashboard and user navigates elsewhere, abort the dashboard request
             if (event.detail.target.id === 'content' && 
