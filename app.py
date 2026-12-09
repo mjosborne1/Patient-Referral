@@ -22,6 +22,8 @@ from graph_builder import build_graph
 from mermaid_generator import generate_mermaid
 from booking_routes import booking_bp
 from hcpd_routes import hcpd_bp
+from transfer_routes import transfer_bp
+from transfer import PATHOLOGY_TYPE_CODES, RADIOLOGY_TYPE_CODES
 from version import __version__
 
 
@@ -30,6 +32,7 @@ app.secret_key = os.urandom(24) # Needed for Flask session management
 
 app.register_blueprint(booking_bp)
 app.register_blueprint(hcpd_bp)
+app.register_blueprint(transfer_bp)
 
 RELEASES_URL = "https://github.com/mjosborne1/Patient-Referral/releases"
 
@@ -1325,8 +1328,7 @@ def get_copy_to_practitioners():
 # but clinically-equivalent, SNOMED codes (e.g. the connectathon server tags its
 # pathology org as "Pathology department" 309950003 rather than "Pathology service"
 # 310074003).
-PATHOLOGY_TYPE_CODES = ['310074003', '309950003']  # Pathology service / Pathology department
-RADIOLOGY_TYPE_CODES = ['708175003', '284546000', '722174002', '722171005']  # Radiology/imaging variants
+# PATHOLOGY_TYPE_CODES / RADIOLOGY_TYPE_CODES come from transfer.py (shared with the transfer guard rail)
 
 
 @app.route('/fhir/Provider/<org_type>')
@@ -3325,7 +3327,8 @@ def get_tasks_by_org():
                     'code': sr_code,
                     'codes': sr_code_displays,
                     'description': sr_description,
-                    'placer_group_number': placer_group_number
+                    'placer_group_number': placer_group_number,
+                    'placer_group_system': (group_identifier or {}).get('system', '')
                 },
                 'isGroupTask': is_group
             }

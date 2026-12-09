@@ -64,6 +64,16 @@
                 </div>
             </div>
         </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body d-flex flex-column justify-content-center">
+                    <label class="form-label fw-bold">Patient brought a request?</label>
+                    <button type="button" class="btn btn-primary" onclick="openTransfer()">
+                        <i class="fas fa-right-left me-1"></i>Transfer request
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Tasks Table -->
@@ -113,6 +123,71 @@
                 <div class="card-body">
                     <div id="detailsContent"></div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Transfer modal: Task/$transfer (AU eRequesting, ft_fulfilment-transfer) -->
+<div class="modal fade" id="transferModal" tabindex="-1" aria-labelledby="transferModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="transferModalTitle"><i class="fas fa-right-left me-2"></i>Transfer a request</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">
+                    Moves the whole fulfilment to another organisation of the same kind with
+                    <code>POST Task/$transfer</code>. The previous organisation's Tasks are cancelled.
+                </p>
+                <form id="transferLookupForm" class="row g-2 align-items-end">
+                    <div class="col">
+                        <label for="transferRequisition" class="form-label fw-bold">Requisition (group identifier / barcode)</label>
+                        <input id="transferRequisition" class="form-control" list="transferRequisitionList"
+                               autocomplete="off" placeholder="e.g. 26-334580" required>
+                        <datalist id="transferRequisitionList"></datalist>
+                        <div class="form-text">Suggestions list only requisitions this app placed.</div>
+                    </div>
+                    <div class="col-auto mb-4">
+                        <button type="submit" class="btn btn-outline-primary"><i class="fas fa-search me-1"></i>Look up</button>
+                    </div>
+                </form>
+
+                <div id="transferSystemChooser" class="mt-3 d-none"></div>
+                <div id="transferSummary" class="mt-3 d-none"></div>
+
+                <div id="transferTargetSection" class="mt-3 d-none">
+                    <label for="transferTarget" class="form-label fw-bold">Transfer to</label>
+                    <select id="transferTarget" class="form-select"></select>
+                    <div id="transferTargetNote" class="form-text"></div>
+                    <div id="transferOtherPlacer" class="alert alert-danger mt-3 mb-0 d-none">
+                        <div class="fw-bold mb-1"><i class="fas fa-triangle-exclamation me-1"></i>This requisition was placed by another system</div>
+                        <div class="small mb-2" id="transferOtherPlacerSystem"></div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="transferOtherPlacerConfirm">
+                            <label class="form-check-label" for="transferOtherPlacerConfirm">
+                                I understand this cancels another system's fulfilment Tasks on a shared server.
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="transferResult" class="mt-3 d-none"></div>
+
+                <details id="transferExchange" class="mt-3 d-none">
+                    <summary class="fw-bold">FHIR exchange</summary>
+                    <div class="small text-muted mt-2" id="transferExchangeRequestLine"></div>
+                    <pre class="bg-light border rounded p-2 small mt-1" id="transferExchangeRequest"></pre>
+                    <div class="small text-muted" id="transferExchangeResponseLine"></div>
+                    <pre class="bg-light border rounded p-2 small mt-1" id="transferExchangeResponse"></pre>
+                </details>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="transferConfirmBtn" disabled onclick="submitTransfer()">
+                    <i class="fas fa-right-left me-1"></i>Transfer
+                </button>
             </div>
         </div>
     </div>
@@ -282,7 +357,7 @@ function loadOrganisations() {
     
     loader.style.display = 'none'; // Keep hidden - don't show spinner
     
-    fetch('/api/organisations/with-tasks', {
+    return fetch('/api/organisations/with-tasks', {
         headers: getFhirHeaders()
     })
         .then(response => {
@@ -550,7 +625,7 @@ function loadTasks() {
                     const currentBusinessStatus = task.businessStatus || '';
                     const businessStatusDisplay = currentBusinessStatus ? currentBusinessStatus.charAt(0).toUpperCase() + currentBusinessStatus.slice(1).replace('-', ' ') : '';
                     html += `
-                    <tr class="table-primary">
+                    <tr class="table-primary" data-task-id="${escapeAttr(task.id)}">
                         <td><strong>${escapeHtml(task.patient_name)}${dob}</strong></td>
                         <td>${getFirstIdentifier(task.patient_identifiers)}</td>
                         <td><strong>${serviceRequestDisplay}</strong></td>
@@ -576,6 +651,13 @@ function loadTasks() {
                             <button class="btn btn-sm btn-info" onclick="showDetails('${task.id}')" title="View Details">
                                 <i class="fas fa-info-circle"></i>
                             </button>
+                            ${task.serviceRequest?.placer_group_number ? `
+                            <button class="btn btn-sm btn-outline-primary ms-1" title="Transfer this request to another organisation"
+                                    data-req="${escapeAttr(task.serviceRequest.placer_group_number)}"
+                                    data-sys="${escapeAttr(task.serviceRequest.placer_group_system || '')}"
+                                    onclick="openTransfer(this.dataset.req, this.dataset.sys)">
+                                <i class="fas fa-right-left"></i>
+                            </button>` : ''}
                         </td>
                     </tr>
                     `;
@@ -605,6 +687,7 @@ function loadTasks() {
             
             // Update the container
             container.innerHTML = html;
+            highlightPendingTask();
             console.log(`[DEBUG ${callTimestamp}] Table HTML updated. New innerHTML length:`, container.innerHTML.length);
             
             // Update pagination
@@ -1009,6 +1092,10 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+function escapeAttr(text) {
+    return escapeHtml(text ?? '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function saveFhirSettings() {
     const serverUrl = document.getElementById('fhirServerUrl').value;
     const username = document.getElementById('fhirUsername').value;
@@ -1181,5 +1268,283 @@ document.addEventListener('DOMContentLoaded', function() {
     <script>
         // FHIR settings handling if needed in future
     </script>
+<script>
+// ── Transfer a requisition (Task/$transfer) ───────────────────────────────
+let transferState = null;          // the current lookup: {requisition, kind, owner, own, ...}
+let pendingHighlightTaskId = null; // group Task to highlight once the board renders
+
+const KIND_LABELS = {pathology: 'Pathology', radiology: 'Radiology', mixed: 'Mixed', unknown: 'Unknown'};
+
+function transferEl(id) { return document.getElementById(id); }
+
+function transferResetBelowLookup() {
+    transferState = null;
+    ['transferSystemChooser', 'transferSummary', 'transferTargetSection', 'transferResult',
+     'transferExchange', 'transferOtherPlacer'].forEach(id => transferEl(id).classList.add('d-none'));
+    transferEl('transferOtherPlacerConfirm').checked = false;
+    transferEl('transferConfirmBtn').disabled = true;
+}
+
+function openTransfer(requisition, system) {
+    transferResetBelowLookup();
+    transferEl('transferRequisition').value = requisition || '';
+    bootstrap.Modal.getOrCreateInstance(transferEl('transferModal')).show();
+    loadTransferRequisitions();
+    if (requisition) lookupRequisition(system || null);
+}
+
+function loadTransferRequisitions() {
+    fetch('/api/transfer/requisitions', {headers: getFhirHeaders()})
+        .then(r => r.ok ? r.json() : [])
+        .then(values => {
+            transferEl('transferRequisitionList').innerHTML =
+                values.map(v => `<option value="${escapeAttr(v)}"></option>`).join('');
+        })
+        .catch(() => {});
+}
+
+function lookupRequisition(system) {
+    const value = transferEl('transferRequisition').value.trim();
+    if (!value) return;
+    transferResetBelowLookup();
+    const summary = transferEl('transferSummary');
+    summary.classList.remove('d-none');
+    summary.innerHTML = '<div class="text-muted"><span class="spinner-border spinner-border-sm me-2"></span>Looking up…</div>';
+
+    const params = new URLSearchParams({requisition: value});
+    if (system) params.set('system', system);
+    fetch(`/api/transfer/lookup?${params}`, {headers: getFhirHeaders()})
+        .then(r => r.json().then(body => ({status: r.status, body})))
+        .then(({status, body}) => {
+            if (status === 404) {
+                summary.innerHTML = `<div class="alert alert-warning mb-0">No group Task found for requisition <strong>${escapeHtml(value)}</strong>.</div>`;
+                return;
+            }
+            if (status !== 200) {
+                summary.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(body.error || 'Lookup failed')}</div>`;
+                return;
+            }
+            if (body.status === 'choose-system') {
+                summary.classList.add('d-none');
+                renderSystemChooser(body);
+                return;
+            }
+            transferState = body;
+            renderTransferSummary(body);
+            loadTransferTargets(body);
+        })
+        .catch(err => {
+            summary.innerHTML = `<div class="alert alert-danger mb-0">Lookup failed: ${escapeHtml(err.message)}</div>`;
+        });
+}
+
+function renderSystemChooser(body) {
+    const chooser = transferEl('transferSystemChooser');
+    chooser.classList.remove('d-none');
+    chooser.innerHTML = `
+        <div class="alert alert-info">
+            <div class="fw-bold mb-2">Requisition ${escapeHtml(body.requisition)} is used by more than one system. Which one?</div>
+            <div class="list-group">
+                ${body.systems.map(s => `
+                <button type="button" class="list-group-item list-group-item-action"
+                        data-sys="${escapeAttr(s.system)}" onclick="lookupRequisition(this.dataset.sys)">
+                    <div class="fw-semibold">${escapeHtml(s.label)}</div>
+                    <div class="small text-muted">${escapeHtml(s.system)} · ${s.count} group Task${s.count === 1 ? '' : 's'}</div>
+                </button>`).join('')}
+            </div>
+        </div>`;
+}
+
+function statusBadge(status, businessStatus) {
+    const colours = {requested: 'bg-info', received: 'bg-info', accepted: 'bg-primary', 'in-progress': 'bg-warning text-dark',
+                     'on-hold': 'bg-warning text-dark', completed: 'bg-success', cancelled: 'bg-secondary',
+                     rejected: 'bg-danger', failed: 'bg-danger'};
+    return `<span class="badge ${colours[status] || 'bg-secondary'}">${escapeHtml(status || 'unknown')}</span>` +
+        (businessStatus ? ` <span class="badge bg-light text-dark border">${escapeHtml(businessStatus)}</span>` : '');
+}
+
+function renderTransferSummary(d) {
+    const summary = transferEl('transferSummary');
+    const kindClass = {pathology: 'bg-primary', radiology: 'bg-info text-dark'}[d.kind] || 'bg-danger';
+    const owner = d.owner ? escapeHtml(d.owner.display) : '<em class="text-muted">unassigned</em>';
+    const tests = d.tests.map(t => `
+        <tr><td>${escapeHtml(t.display)}</td><td>${statusBadge(t.status, t.business_status)}</td>
+            <td class="small text-muted">${escapeHtml(t.sr_status || '')}</td></tr>`).join('');
+    summary.innerHTML = `
+        <div class="card">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <div class="fw-bold">${escapeHtml(d.patient.name || 'Unknown patient')}
+                            ${d.patient.dob ? `<span class="text-muted fw-normal small">(DOB ${escapeHtml(d.patient.dob)})</span>` : ''}</div>
+                        <div class="small text-muted">Requisition ${escapeHtml(d.requisition.value)} · ${escapeHtml(d.system_label)}</div>
+                    </div>
+                    <span class="badge ${kindClass} fs-6">${escapeHtml(KIND_LABELS[d.kind] || d.kind)}</span>
+                </div>
+                <div class="row small mb-2">
+                    <div class="col-sm-6"><span class="text-muted">Current owner:</span> ${owner}</div>
+                    <div class="col-sm-6"><span class="text-muted">Group Task:</span> ${statusBadge(d.group_task.status, d.group_task.business_status)}
+                        <span class="text-muted">${escapeHtml(d.group_task.id)}</span></div>
+                    ${d.previous_sets ? `<div class="col-12 text-muted">${d.previous_sets} earlier fulfilment set${d.previous_sets === 1 ? '' : 's'} (already transferred or replaced)</div>` : ''}
+                </div>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Test</th><th>Task status</th><th>Request</th></tr></thead>
+                    <tbody>${tests || '<tr><td colspan="3" class="text-muted">No diagnostic request Tasks found</td></tr>'}</tbody>
+                </table>
+            </div>
+        </div>
+        ${d.ambiguous ? `<div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-circle-question me-1"></i>
+            Several group Tasks share the newest <code>authoredOn</code>, so the current fulfilment is ambiguous. The server decides.</div>` : ''}
+        ${d.warning ? `<div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-triangle-exclamation me-1"></i>
+            <strong>The server will probably refuse this (${escapeHtml(d.warning.code)}).</strong> ${escapeHtml(d.warning.message)}
+            You can still send it to see the server's answer.</div>` : ''}
+        ${!['pathology', 'radiology'].includes(d.kind) ? `<div class="alert alert-danger small mt-2 mb-0">
+            <i class="fas fa-ban me-1"></i>The request kind is <strong>${escapeHtml(d.kind)}</strong>, so it can't be matched to a
+            pathology or radiology organisation. Transfer is not available.</div>` : ''}`;
+    summary.classList.remove('d-none');
+}
+
+function loadTransferTargets(d) {
+    if (!['pathology', 'radiology'].includes(d.kind)) return;
+    const select = transferEl('transferTarget');
+    select.innerHTML = '<option value="">Loading organisations…</option>';
+    transferEl('transferTargetSection').classList.remove('d-none');
+    if (!d.own) {
+        transferEl('transferOtherPlacerSystem').textContent = d.system_label;
+        transferEl('transferOtherPlacer').classList.remove('d-none');
+    }
+    fetch(`/api/transfer/targets?kind=${encodeURIComponent(d.kind)}`, {headers: getFhirHeaders()})
+        .then(r => r.json())
+        .then(orgs => {
+            if (!Array.isArray(orgs) || orgs.length === 0) {
+                select.innerHTML = `<option value="">No ${escapeHtml(KIND_LABELS[d.kind].toLowerCase())} organisations found</option>`;
+                return;
+            }
+            const ownerId = d.owner?.id;
+            select.innerHTML = `<option value="">Select a ${escapeHtml(KIND_LABELS[d.kind].toLowerCase())} organisation…</option>` +
+                orgs.map(o => `<option value="${escapeAttr(o.id)}">${escapeHtml(o.name)}${o.hpio ? ` (${escapeHtml(o.hpio)})` : ''}${o.id === ownerId ? ' (current owner)' : ''}</option>`).join('');
+            // "I'm this lab": preselect the board's organisation when it is a valid target
+            const boardOrgId = currentOrganisation?.id;
+            if (boardOrgId && orgs.some(o => o.id === boardOrgId)) select.value = boardOrgId;
+            updateTransferConfirm();
+        })
+        .catch(err => {
+            select.innerHTML = `<option value="">Failed to load organisations</option>`;
+            showToast('danger', 'Error', err.message);
+        });
+}
+
+function updateTransferConfirm() {
+    const target = transferEl('transferTarget').value;
+    const note = transferEl('transferTargetNote');
+    note.textContent = transferState && target && transferState.owner?.id === target
+        ? 'This is the current owner. The server should answer already-fulfiller and change nothing.' : '';
+    const otherOk = !transferState || transferState.own || transferEl('transferOtherPlacerConfirm').checked;
+    transferEl('transferConfirmBtn').disabled = !(transferState && target && otherOk);
+}
+
+function submitTransfer() {
+    if (!transferState) return;
+    const button = transferEl('transferConfirmBtn');
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Transferring…';
+    const body = {
+        requisition: transferState.requisition.value,
+        system: transferState.requisition.system,
+        organization: transferEl('transferTarget').value,
+        confirm_other_placer: transferEl('transferOtherPlacerConfirm').checked,
+    };
+    fetch('/api/transfer', {method: 'POST', headers: getFhirHeaders(), body: JSON.stringify(body)})
+        .then(r => r.json().then(data => ({status: r.status, data})))
+        .then(({status, data}) => renderTransferOutcome(status, data))
+        .catch(err => renderTransferOutcome(0, {error: err.message}))
+        .finally(() => {
+            button.innerHTML = '<i class="fas fa-right-left me-1"></i>Transfer';
+            updateTransferConfirm();
+        });
+}
+
+function renderTransferOutcome(status, data) {
+    const result = transferEl('transferResult');
+    result.classList.remove('d-none');
+    const exchange = transferEl('transferExchange');
+
+    if (data.refused) {  // a guard rail in this app stopped it; $transfer was not called
+        result.innerHTML = `<div class="alert alert-danger mb-0"><i class="fas fa-shield-halved me-1"></i>
+            <strong>Not sent.</strong> ${escapeHtml(data.message)}</div>`;
+        exchange.classList.add('d-none');
+        return;
+    }
+    if (!data.result) {
+        result.innerHTML = `<div class="alert alert-danger mb-0">${escapeHtml(data.error || `Transfer failed (HTTP ${status})`)}</div>`;
+        exchange.classList.add('d-none');
+        return;
+    }
+
+    const r = data.result;
+    const icon = {success: 'fa-circle-check', warning: 'fa-circle-exclamation', danger: 'fa-circle-xmark'}[r.severity];
+    result.innerHTML = `
+        <div class="alert alert-${r.severity} mb-0">
+            <div class="fw-bold"><i class="fas ${icon} me-1"></i>${r.code ? `<code>${escapeHtml(r.code)}</code>` : 'Error'}
+                ${r.code === 'ok' ? ` – now with ${escapeHtml(data.target.name)}` : ''}</div>
+            <div>${escapeHtml(r.message)}</div>
+            ${r.group_task ? `<div class="small mt-1">groupTask: <code>${escapeHtml(r.group_task)}</code></div>` : ''}
+            ${r.code === 'ok' ? `<button type="button" class="btn btn-sm btn-outline-success mt-2" data-bs-dismiss="modal">
+                <i class="fas fa-plane-arrival me-1"></i>View on board</button>` : ''}
+        </div>`;
+
+    const ex = data.exchange;
+    transferEl('transferExchangeRequestLine').textContent = `${ex.request.method} ${ex.request.url}`;
+    transferEl('transferExchangeRequest').textContent = JSON.stringify(ex.request.body, null, 2);
+    transferEl('transferExchangeResponseLine').textContent = `HTTP ${ex.response.status}`;
+    transferEl('transferExchangeResponse').textContent = JSON.stringify(ex.response.body, null, 2);
+    exchange.classList.remove('d-none');
+
+    if (r.code === 'ok' || r.code === 'already-fulfiller') {
+        showTransferOnBoard(data.kind, data.target.id, r.group_task);
+    }
+}
+
+// Switch the board to the receiving organisation and highlight its group Task.
+function showTransferOnBoard(kind, orgId, groupTaskRef) {
+    pendingHighlightTaskId = groupTaskRef ? groupTaskRef.split('/').pop() : null;
+    const radio = transferEl(kind === 'pathology' ? 'contextPathology' : 'contextRadiology');
+    radio.checked = true;
+    currentRequestContext = kind;
+    currentOrganisation = null;  // avoid the "selection cleared" toast while the list reloads
+    loadOrganisations().then(() => {
+        const select = transferEl('organisationSelect');
+        const option = [...select.options].find(o => {
+            try { return o.value && JSON.parse(o.value).id === orgId; } catch (e) { return false; }
+        });
+        if (option) {
+            select.value = option.value;
+            select.dispatchEvent(new Event('change'));
+        } else {
+            showToast('info', 'Transferred', 'The receiving organisation is not on the board yet. Refresh in a moment.');
+        }
+    });
+}
+
+function highlightPendingTask() {
+    if (!pendingHighlightTaskId) return;
+    const row = document.querySelector(`tr[data-task-id="${CSS.escape(pendingHighlightTaskId)}"]`);
+    if (!row) return;
+    row.classList.add('transfer-highlight');
+    row.scrollIntoView({block: 'center', behavior: 'smooth'});
+    pendingHighlightTaskId = null;
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    transferEl('transferLookupForm').addEventListener('submit', e => { e.preventDefault(); lookupRequisition(null); });
+    transferEl('transferTarget').addEventListener('change', updateTransferConfirm);
+    transferEl('transferOtherPlacerConfirm').addEventListener('change', updateTransferConfirm);
+});
+</script>
+<style>
+    tr.transfer-highlight > td { animation: transfer-flash 2.5s ease-out 2; box-shadow: inset 0 0 0 9999px rgba(25, 135, 84, 0.18); }
+    @keyframes transfer-flash { 0% { box-shadow: inset 0 0 0 9999px rgba(25, 135, 84, 0.55); } 100% { box-shadow: inset 0 0 0 9999px rgba(25, 135, 84, 0.18); } }
+    #transferExchange pre { max-height: 320px; overflow: auto; }
+</style>
 </body>
 </html>
