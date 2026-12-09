@@ -362,3 +362,39 @@ def test_transfer_auth_refusal_explains_the_account_is_not_permitted(client, req
 
     assert result["code"] is None and result["severity"] == "danger"
     assert "Access denied" in result["message"] and "filler" in result["message"]
+
+
+def test_tied_group_tasks_are_those_sharing_the_newest_authored_on():
+    from transfer import tied_group_tasks
+    old = group_task("old", authored="2026-08-01T00:00:00+10:00")
+    a = group_task("a", authored="2026-08-26T09:45:00+10:00")
+    b = group_task("b", authored="2026-08-25T23:45:00+00:00")  # same instant as a
+    assert {t["id"] for t in tied_group_tasks([old, a, b])} == {"a", "b"}
+    assert [t["id"] for t in tied_group_tasks([old, a])] == ["a"]
+
+
+def test_lookup_warns_when_one_requisition_identifies_several_requests(client, requests_mock):
+    # Seen live: ORD-20260826-0001 is used by two group Tasks for two different patients with the
+    # same authoredOn; the server answers request-data-issue.
+    a = group_task("a", "ORD-1", OTHER, authored="2026-08-26T09:45:00+10:00")
+    b = group_task("b", "ORD-1", OTHER, authored="2026-08-26T09:45:00+10:00")
+    b["for"] = {"reference": "Patient/p2"}
+    mock_requisition(requests_mock, groups=[a, b], children=[child("c1", "s1", parent="a")],
+                     service_requests=[sr("s1")])
+
+    data = client.get("/api/transfer/lookup?requisition=ORD-1", headers=HEADERS).get_json()
+
+    assert data["ambiguous"] is True
+    assert data["warning"]["code"] == "request-data-issue"
+    assert "2 group Tasks" in data["warning"]["message"] and "2 different patients" in data["warning"]["message"]
+
+
+def test_placer_cancellation_still_outranks_ambiguity(client, requests_mock):
+    a = group_task("a", authored="2026-08-26T09:45:00+10:00")
+    b = group_task("b", authored="2026-08-26T09:45:00+10:00")
+    mock_requisition(requests_mock, groups=[a, b], children=[child("c1", "s1", "cancelled", parent="a")],
+                     service_requests=[sr("s1", status="revoked")])
+
+    data = client.get("/api/transfer/lookup?requisition=26-334580", headers=HEADERS).get_json()
+
+    assert data["warning"]["code"] == "request-cancelled-placer"

@@ -15,7 +15,8 @@ from flask_login import login_required
 from fhirutils import get_fhir_auth_credentials, get_fhir_bearer_token, get_fhir_server_url
 from transfer import (GROUP_TAG, ORG_TYPE_CODES, SCT, business_status, current_fulfilment, focus_id,
                       interpret_result, org_kind, outcome_message, own_requisition_system,
-                      predicted_refusal, request_kind, transfer_parameters, RESULT_MESSAGES)
+                      predicted_refusal, request_kind, tied_group_tasks, transfer_parameters,
+                      RESULT_MESSAGES)
 
 transfer_bp = Blueprint("transfer", __name__)
 
@@ -123,6 +124,14 @@ def _lookup(value, system=None):
 
     patient = by_ref.get(current.get('for', {}).get('reference', ''), {})
     refusal = predicted_refusal(service_requests, dr_children)
+    warning = {'code': refusal, 'message': RESULT_MESSAGES[refusal][1]} if refusal else None
+    if ambiguous and refusal != 'request-cancelled-placer':  # data issues come next in the server's order
+        tied = tied_group_tasks(groups)
+        patients = {t.get('for', {}).get('reference') for t in tied}
+        warning = {'code': 'request-data-issue', 'message': (
+            f"{len(tied)} group Tasks share the newest authoredOn"
+            + (f" for {len(patients)} different patients" if len(patients) > 1 else "")
+            + ", so this requisition does not identify a single request. Only one of them is shown here.")}
     gid = current['groupIdentifier']
     return 200, {
         'status': 'found',
@@ -143,7 +152,7 @@ def _lookup(value, system=None):
                         or focus_id(t)),
             'sr_status': srs.get(focus_id(t), {}).get('status'),
         } for t in dr_children],
-        'warning': {'code': refusal, 'message': RESULT_MESSAGES[refusal][1]} if refusal else None,
+        'warning': warning,
     }
 
 

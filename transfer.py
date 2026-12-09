@@ -30,8 +30,9 @@ RESULT_MESSAGES = {
                                                '(in progress or on hold). Nothing changed.'),
     'fulfilment-completed': ('warning', 'Part of this request has already been completed. Nothing changed.'),
     'request-cancelled-placer': ('danger', 'The requester cancelled every test on this request. Nothing changed.'),
-    'request-data-issue': ('danger', 'A filler reported a data issue with this request, or a test was '
-                                     'cancelled without the requester revoking it. Nothing changed.'),
+    'request-data-issue': ('danger', 'The server found a data problem with this request. For example, a filler '
+                                     'reported a data issue, a test was cancelled without the requester revoking '
+                                     'it, or the requisition identifies more than one request. Nothing changed.'),
     'requisition-not-found': ('danger', 'The server does not know this requisition.'),
     'organisation-not-found': ('danger', 'The server does not know that organisation.'),
 }
@@ -83,6 +84,15 @@ def current_fulfilment(group_tasks):
     newest = _instant(ordered[0].get('authoredOn'))
     ambiguous = sum(1 for t in ordered if _instant(t.get('authoredOn')) == newest) > 1
     return ordered[0], ambiguous
+
+
+def tied_group_tasks(group_tasks):
+    """The group Tasks sharing the newest authoredOn. More than one means the requisition does not
+    identify a single current fulfilment."""
+    if not group_tasks:
+        return []
+    newest = max(_instant(t.get('authoredOn')) for t in group_tasks)
+    return [t for t in group_tasks if _instant(t.get('authoredOn')) == newest]
 
 
 def business_status(task):

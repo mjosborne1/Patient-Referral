@@ -107,3 +107,11 @@ system that `bundler.py` and `referral_bundler.py` write to `Task.groupIdentifie
   `Task/113253`. The server leaves `display` off the result Coding, so the app falls back to the code.
 - **Demo setup:** run the airport with a filler account in FHIR Server Settings. The placer account
   gets a 403.
+- **Ambiguous requisitions return `request-data-issue`:** `ORD-20260826-0001` (placer
+  `urn:oid:1.2.36.1.2001.1005.53`) is the groupIdentifier of 2 group Tasks for 2 different patients
+  and requesters, with identical `authoredOn`. `$transfer` to Bathurst returned `request-data-issue`
+  and changed nothing. The IG defines that code only for rejected or cancelled child Tasks, so the
+  server applies it more broadly. That may be worth raising on the IG branch. The lookup now
+  predicts `request-data-issue` whenever group Tasks tie on the newest `authoredOn`, and says how
+  many patients share the requisition. `ORD-20260825-0001` has the same problem: 5 group Tasks for
+  3 patients.

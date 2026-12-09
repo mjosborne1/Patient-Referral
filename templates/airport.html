@@ -1393,7 +1393,7 @@ function renderTransferSummary(d) {
                 </table>
             </div>
         </div>
-        ${d.ambiguous ? `<div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-circle-question me-1"></i>
+        ${d.ambiguous && !d.warning ? `<div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-circle-question me-1"></i>
             Several group Tasks share the newest <code>authoredOn</code>, so the current fulfilment is ambiguous. The server decides.</div>` : ''}
         ${d.warning ? `<div class="alert alert-warning small mt-2 mb-0"><i class="fas fa-triangle-exclamation me-1"></i>
             <strong>The server will probably refuse this (${escapeHtml(d.warning.code)}).</strong> ${escapeHtml(d.warning.message)}
