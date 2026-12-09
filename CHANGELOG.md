@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.3.0 (2026-12-09)
+
+### Features
+
+- **filler**: Show referenced specimens on the airport board
+  ([`b89aca5`](https://github.com/mjosborne1/Patient-Referral/commit/b89aca54fd5f5706ee51799298cc7fc1d8b4a1bf))
+
+
 ## v1.2.1 (2026-12-09)
 
 ### Bug Fixes
