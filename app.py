@@ -2913,6 +2913,22 @@ def debug_tasks():
 HPIO_SCOPED_ORDER_NAMESPACE = 'http://ns.electronichealth.net.au/id/hpio-scoped/order/'
 
 
+def specimen_summary(specimen_id, specimen):
+    """Specimen badge data for the airport board: type (text, else first coding display/code) and
+    whether its status is available. References that do not resolve are left off the board."""
+    type_obj = specimen.get('type', {})
+    codings = type_obj.get('coding', [])
+    specimen_type = type_obj.get('text') or (codings[0].get('display') or codings[0].get('code', '') if codings else '')
+    status = specimen.get('status', 'unknown')
+    return {'id': specimen_id, 'type': specimen_type, 'status': status, 'available': status == 'available'}
+
+
+def specimen_ids_of(service_request):
+    """Ids of the Specimens a ServiceRequest references (relative references only)."""
+    return [ref.split('/')[-1] for s in (service_request or {}).get('specimen', [])
+            for ref in [s.get('reference', '')] if ref.startswith('Specimen/')]
+
+
 def placer_order_number_of(service_request):
     """Placer Order Number: the PLAC-typed identifier (AU eRequesting), else an identifier in the
     HPI-O-scoped order namespace (e.g. Radiology Referral IG requests, which leave type unset)."""
@@ -2980,6 +2996,8 @@ def get_tasks_by_org():
             ('_revinclude', 'Task:part-of'),  # Include child tasks that reference these group tasks
             # Child tasks arrive via _revinclude, so their ServiceRequests need an iterating include.
             ('_include:iterate', 'Task:focus'),
+            # ...and their Specimens, so the details panel can show specimen type and availability.
+            ('_include:iterate', 'ServiceRequest:specimen'),
         ]
         
         if limit:
@@ -3005,6 +3023,7 @@ def get_tasks_by_org():
         # Build task list with patient and serviceRequest details
         tasks = []
         sr_map = {}
+        specimen_map = {}
         patient_map = {}
         group_task_map = {}
         child_task_map = {}  # Map of group task ID to list of child tasks
@@ -3017,6 +3036,8 @@ def get_tasks_by_org():
             
             if res_type == 'ServiceRequest':
                 sr_map[res_id] = resource
+            elif res_type == 'Specimen':
+                specimen_map[res_id] = resource
             elif res_type == 'Patient':
                 patient_map[res_id] = resource
         
@@ -3061,6 +3082,27 @@ def get_tasks_by_org():
                     logging.warning(f"Fetching child ServiceRequests failed: {sr_resp.status_code}")
             except requests.RequestException as e:
                 logging.warning(f"Failed to fetch child ServiceRequests {missing_sr_ids}: {e}")
+
+        # Likewise fetch Specimens the child ServiceRequests reference but the search left out.
+        missing_specimen_ids = sorted({
+            spec_id
+            for children in child_task_map.values() for child in children
+            for spec_id in specimen_ids_of(sr_map.get(child.get('focus', {}).get('reference', '').split('/')[-1]))
+            if spec_id not in specimen_map
+        })
+        if missing_specimen_ids:
+            try:
+                spec_resp = requests.get(f"{fhir_server_url}/Specimen",
+                                         params={'_id': ','.join(missing_specimen_ids)}, auth=auth, timeout=10)
+                if spec_resp.status_code == 200:
+                    for spec_entry in spec_resp.json().get('entry', []):
+                        spec_res = spec_entry.get('resource', {})
+                        if spec_res.get('resourceType') == 'Specimen':
+                            specimen_map[spec_res.get('id', '')] = spec_res
+                else:
+                    logging.warning(f"Fetching Specimens failed: {spec_resp.status_code}")
+            except requests.RequestException as e:
+                logging.warning(f"Failed to fetch Specimens {missing_specimen_ids}: {e}")
         
         # Third pass: process tasks with full context
         for entry in entries:
@@ -3354,7 +3396,9 @@ def get_tasks_by_org():
                         'displaySequence': display_sequence,
                         'placerOrderNumber': placer_order_number,
                         'authoredOn': authored_on,
-                        'priority': child_priority
+                        'priority': child_priority,
+                        'specimens': [specimen_summary(spec_id, specimen_map[spec_id])
+                                      for spec_id in specimen_ids_of(child_sr) if spec_id in specimen_map]
                     })
                 
                 task_item['childTasks'] = child_details

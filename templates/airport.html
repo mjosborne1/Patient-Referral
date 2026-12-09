@@ -951,7 +951,10 @@ function showDetails(taskId) {
         
         // Display individual child tasks with their code displays (only if there are filtered children)
         if (filteredChildren.length > 0) {
-            testsHtml = '<table class="table table-sm table-bordered mt-2"><thead><tr><th>Seq#</th><th>PON</th><th>Test</th><th>Priority</th><th>Authored</th><th>Status</th></tr></thead><tbody>';
+            const showSpecimens = sortedChildren.some(child => (child.specimens || []).length > 0);
+            testsHtml = '<table class="table table-sm table-bordered mt-2"><thead><tr><th>Seq#</th><th>PON</th><th>Test</th>'
+                + (showSpecimens ? '<th>Specimen</th>' : '')
+                + '<th>Priority</th><th>Authored</th><th>Status</th></tr></thead><tbody>';
             sortedChildren.forEach(child => {
                 const childStatus = child.status || 'unknown';
                 const statusBadge = `<span class="badge bg-${getStatusBadgeColor(childStatus)}">${escapeHtml(childStatus)}</span>`;
@@ -965,6 +968,7 @@ function showDetails(taskId) {
                         <td>${seqDisplay}</td>
                         <td><small>${ponDisplay}</small></td>
                         <td>${escapeHtml(child.codeDisplay || 'No test specified')}</td>
+                        ${showSpecimens ? `<td>${specimenBadges(child.specimens)}</td>` : ''}
                         <td>${priorityBadge}</td>
                         <td><small>${authoredOn}</small></td>
                         <td>${statusBadge}</td>
@@ -1034,6 +1038,19 @@ function showDetails(taskId) {
 
     detailsPanel.classList.remove('d-none');
     detailsPanel.scrollIntoView({ behavior: 'smooth' });
+}
+
+// One badge per referenced Specimen: its type, then a green tick when status is available, else a red cross.
+function specimenBadges(specimens) {
+    if (!specimens || specimens.length === 0) return '<span class="text-muted">-</span>';
+    return specimens.map(spec => {
+        const mark = spec.available
+            ? '<span class="text-success fw-bold ms-1" aria-label="available">&#10004;</span>'
+            : '<span class="text-danger fw-bold ms-1" aria-label="not available">&#10008;</span>';
+        const type = spec.type || 'Specimen';
+        return `<span class="text-nowrap me-2" title="Specimen/${escapeAttr(spec.id)}: ${escapeAttr(spec.status)}">`
+            + `<span class="badge bg-light text-dark border">${escapeHtml(type)}</span>${mark}</span>`;
+    }).join('');
 }
 
 function closeDetails() {

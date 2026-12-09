@@ -53,7 +53,7 @@ def test_child_service_requests_are_requested_with_include_iterate(client, reque
     child = _child(client)
 
     included = requests_mock.request_history[-1].qs
-    assert included["_include:iterate"] == ["task:focus"]
+    assert included["_include:iterate"] == ["task:focus", "servicerequest:specimen"]
     assert child["codeDisplay"] == "Plain X-ray of lumbar spine"
     assert child["authoredOn"] == "2026-08-12T10:15:00+10:00"
 
@@ -84,3 +84,49 @@ def test_placer_order_number_falls_back_to_the_hpio_scoped_order_identifier(clie
     requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR, PATIENT))
 
     assert _child(client)["placerOrderNumber"] == "RFP-QHC-0014-1"
+
+
+SPECIMEN = {"resourceType": "Specimen", "id": "spec-1", "status": "available",
+            "type": {"coding": [{"system": "http://snomed.info/sct", "code": "119297000",
+                                 "display": "Blood specimen"}], "text": "Blood"}}
+SR_WITH_SPECIMEN = {**SR, "specimen": [{"reference": "Specimen/spec-1"}]}
+
+
+def test_child_shows_its_included_specimen_type_and_status(client, requests_mock):
+    requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR_WITH_SPECIMEN, SPECIMEN, PATIENT))
+
+    assert _child(client)["specimens"] == [
+        {"id": "spec-1", "type": "Blood", "status": "available", "available": True}]
+
+
+def test_specimen_type_falls_back_to_the_coding_display(client, requests_mock):
+    coded = {**SPECIMEN, "type": {"coding": [{"display": "Blood specimen"}]}, "status": "unsatisfactory"}
+    requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR_WITH_SPECIMEN, coded, PATIENT))
+
+    assert _child(client)["specimens"] == [
+        {"id": "spec-1", "type": "Blood specimen", "status": "unsatisfactory", "available": False}]
+
+
+def test_specimens_missing_from_the_search_are_fetched_in_one_call(client, requests_mock):
+    requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR_WITH_SPECIMEN, PATIENT))
+    requests_mock.get(f"{BASE}/Specimen", json=_bundle(SPECIMEN))
+
+    child = _child(client)
+
+    searches = [r for r in requests_mock.request_history if r.path.endswith("/specimen")]
+    assert [r.qs["_id"] for r in searches] == [["spec-1"]]
+    assert child["specimens"][0]["available"] is True
+
+
+def test_an_unresolvable_specimen_is_left_off(client, requests_mock):
+    requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR_WITH_SPECIMEN, PATIENT))
+    requests_mock.get(f"{BASE}/Specimen", json=_bundle())
+
+    assert _child(client)["specimens"] == []
+
+
+def test_a_service_request_without_specimens_makes_no_specimen_search(client, requests_mock):
+    requests_mock.get(f"{BASE}/Task", json=_bundle(GROUP, CHILD, SR, PATIENT))
+
+    assert _child(client)["specimens"] == []
+    assert not [r for r in requests_mock.request_history if r.path.endswith("/specimen")]
