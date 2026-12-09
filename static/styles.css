@@ -155,8 +155,22 @@ thead.table-dark {
     transition: transform 0.3s ease;
 }
 
-.sidebar:hover {
+.sidebar:hover,
+.sidebar:focus-within {
     width: 180px;
+}
+
+/* FHIR connection profile selector (static/fhir_profiles.js) */
+.sidebar .fhir-profile-select {
+    width: 110px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    font-size: 0.8rem;
+}
+
+.sidebar:hover .fhir-profile-select,
+.sidebar:focus-within .fhir-profile-select {
+    opacity: 1;
 }
 
 .sidebar .nav-link {
@@ -184,7 +198,8 @@ thead.table-dark {
     transition: opacity 0.3s ease;
 }
 
-.sidebar:hover .nav-link span {
+.sidebar:hover .nav-link span,
+.sidebar:focus-within .nav-link span {
     opacity: 1;
 }
 
@@ -386,6 +401,11 @@ header.bg-dark {
     .sidebar .nav-link span {
         font-size: 0.7rem;
         opacity: 1;
+    }
+
+    .sidebar .fhir-profile-select {
+        opacity: 1;
+        width: 90px;
     }
     
     .sidebar .nav-link:hover::before,

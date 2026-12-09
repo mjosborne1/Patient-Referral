@@ -67,6 +67,14 @@
                 </a>
             </li>
             <li class="nav-item">
+                <!-- FHIR connection context (static/fhir_profiles.js) -->
+                <label class="nav-link fhir-profile-row mb-0" data-fhir-profile-row title="FHIR connection">
+                    <i class="fas fa-plug"></i>
+                    <select id="fhirProfileSelect" class="form-select form-select-sm fhir-profile-select"
+                            aria-label="FHIR connection profile"></select>
+                </label>
+            </li>
+            <li class="nav-item">
                 {% if is_standalone %}
                 <a class="nav-link" href="/" title="Available on main page">
                 {% else %}
@@ -89,3 +97,4 @@
         {% endif %}
     </div>
 </nav>
+<script src="{{ url_for('static', filename='fhir_profiles.js') }}"></script>

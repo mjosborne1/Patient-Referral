@@ -8,6 +8,27 @@
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
+          <!-- Connection profiles (static/fhir_profiles.js) -->
+          <div class="mb-3 p-2 border rounded bg-light">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <label for="settingsProfileSelect" class="form-label fw-semibold mb-0">Profile</label>
+              <select id="settingsProfileSelect" class="form-select form-select-sm" style="max-width: 220px;"></select>
+              <span id="settingsProfileActive" class="badge bg-success d-none">Active</span>
+              <div class="ms-auto d-flex gap-1">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="profileNewBtn">
+                  <i class="fas fa-plus me-1"></i>New</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="profileDuplicateBtn">
+                  <i class="fas fa-copy me-1"></i>Duplicate</button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="profileDeleteBtn">
+                  <i class="fas fa-trash me-1"></i>Delete</button>
+              </div>
+            </div>
+            <div class="mt-2">
+              <label for="profileNameInput" class="form-label small mb-0">Name</label>
+              <input type="text" class="form-control form-control-sm" id="profileNameInput" placeholder="e.g. Placer, Filler">
+            </div>
+            <div id="profileError" class="text-danger small mt-1 d-none"></div>
+          </div>
           <div class="mb-3">
             <label for="fhirServerUrlInput" class="form-label">FHIR Server URL</label>
             <input type="text" class="form-control" id="fhirServerUrlInput" value="https://smile.sparked-fhir.com/aucore/fhir/DEFAULT">
@@ -127,7 +148,8 @@
 
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save Settings</button>
+          <button type="submit" class="btn btn-outline-primary" id="profileSaveBtn">Save</button>
+          <button type="button" class="btn btn-primary" id="profileSaveUseBtn">Save &amp; use</button>
         </div>
       </form>
     </div>
@@ -172,9 +194,7 @@ async function smartDiscover() {
       document.getElementById('smartTokenUrl').value = tokenUrl;
       document.getElementById('smartEndpoints').style.display = '';
 
-      // Store discovered URLs
-      localStorage.setItem('smart_auth_url', authUrl);
-      localStorage.setItem('smart_token_url', tokenUrl);
+      // The endpoints are saved with the profile (Save), not written to the active keys here.
 
       msgDiv.className = 'alert alert-success py-2 mb-0 small';
       msgDiv.innerHTML = `<i class="fas fa-check-circle me-1"></i> SMART endpoints discovered (${data.source})`;
@@ -206,13 +226,11 @@ function smartLaunch() {
     return;
   }
 
-  // Save settings before launching
-  localStorage.setItem('fhir_server_url', fhirUrl);
-  localStorage.setItem('fhirAuthMode', 'smart');
-  localStorage.setItem('smart_client_id', clientId);
-  localStorage.setItem('smart_scopes', scopes);
-  localStorage.setItem('smart_auth_url', authUrl);
-  localStorage.setItem('smart_token_url', tokenUrl);
+  // Save the edited profile and make it the active context before launching
+  const name = saveEditedProfile();
+  if (!name) return;
+  localStorage.setItem('activeFhirProfile', name);
+  FhirProfiles.apply(FhirProfiles.find(name));
 
   // Build launch URL
   const params = new URLSearchParams({
@@ -257,77 +275,124 @@ function updateSmartTokenUI() {
   }
 }
 
-// ── Save settings ────────────────────────────────────────────────────────────
+// ── Connection profiles ──────────────────────────────────────────────────────
+// editingName: the profile the form shows, as stored ('' while creating a new one).
+let editingName = '';
+const DEFAULT_FHIR_URL = 'https://smile.sparked-fhir.com/aucore/fhir/DEFAULT';
+const DEFAULT_SMART_SCOPES = 'launch/patient openid fhirUser patient/*.rs offline_access';
+
+function profileFromForm() {
+  return {
+    name: document.getElementById('profileNameInput').value.trim(),
+    url: document.getElementById('fhirServerUrlInput').value.trim(),
+    authMode: document.querySelector('input[name="authMode"]:checked').value,
+    username: document.getElementById('fhirUsernameInput').value.trim(),
+    password: document.getElementById('fhirPasswordInput').value.trim(),
+    smartClientId: document.getElementById('smartClientId').value.trim(),
+    smartScopes: document.getElementById('smartScopes').value.trim(),
+    smartAuthUrl: document.getElementById('smartAuthUrl').value.trim(),
+    smartTokenUrl: document.getElementById('smartTokenUrl').value.trim(),
+  };
+}
+
+function profileToForm(p) {
+  p = p || {};
+  document.getElementById('profileNameInput').value = p.name || '';
+  document.getElementById('fhirServerUrlInput').value = p.url || DEFAULT_FHIR_URL;
+  const radio = document.querySelector(`input[name="authMode"][value="${p.authMode || 'none'}"]`);
+  if (radio) radio.checked = true;
+  updateAuthModeUI();
+  document.getElementById('fhirUsernameInput').value = p.username || '';
+  document.getElementById('fhirPasswordInput').value = p.password || '';
+  document.getElementById('smartClientId').value = p.smartClientId || '';
+  document.getElementById('smartScopes').value = p.smartScopes || DEFAULT_SMART_SCOPES;
+  document.getElementById('smartAuthUrl').value = p.smartAuthUrl || '';
+  document.getElementById('smartTokenUrl').value = p.smartTokenUrl || '';
+  const discovered = !!(p.smartAuthUrl || p.smartTokenUrl);
+  document.getElementById('smartEndpoints').style.display = discovered ? '' : 'none';
+  document.getElementById('smartLaunchBtn').disabled = !discovered;
+  document.getElementById('smartDiscoveryStatus').style.display = 'none';
+}
+
+function showProfileError(message) {
+  const el = document.getElementById('profileError');
+  el.textContent = message;
+  el.classList.toggle('d-none', !message);
+}
+
+// Fill the modal's profile selector and show the named profile ('' = a new, unsaved one).
+function editProfile(name) {
+  const profiles = FhirProfiles.list();
+  const select = document.getElementById('settingsProfileSelect');
+  select.innerHTML = '';
+  profiles.forEach(p => select.add(new Option(p.name, p.name, false, p.name === name)));
+  if (!name) select.add(new Option('(new profile)', '', false, true));
+  editingName = name;
+  profileToForm(name ? FhirProfiles.find(name) : null);
+  const isActive = !!name && name === FhirProfiles.activeName();
+  document.getElementById('settingsProfileActive').classList.toggle('d-none', !isActive);
+  document.getElementById('profileDuplicateBtn').disabled = !name;
+  document.getElementById('profileDeleteBtn').disabled = !name;
+  showProfileError('');
+  updateSmartTokenUI();
+}
+
+// Save the form as a profile; returns the saved name, or '' if it was refused.
+function saveEditedProfile() {
+  const profile = profileFromForm();
+  const error = FhirProfiles.save(profile, editingName);
+  if (error) { showProfileError(error); return ''; }
+  return profile.name;
+}
+
+document.getElementById('settingsProfileSelect').addEventListener('change', function() {
+  editProfile(this.value);
+});
+
+document.getElementById('profileNewBtn').addEventListener('click', function() {
+  editProfile('');
+  document.getElementById('profileNameInput').value = FhirProfiles.uniqueName('New profile');
+  document.getElementById('profileNameInput').select();
+});
+
+document.getElementById('profileDuplicateBtn').addEventListener('click', function() {
+  const copy = {...profileFromForm(), name: FhirProfiles.uniqueName(`${editingName} (copy)`)};
+  const error = FhirProfiles.save(copy, '');
+  if (error) { showProfileError(error); return; }
+  editProfile(copy.name);
+  document.getElementById('profileNameInput').select();
+});
+
+document.getElementById('profileDeleteBtn').addEventListener('click', function() {
+  if (!editingName || !confirm(`Delete the profile "${editingName}"?`)) return;
+  if (FhirProfiles.remove(editingName)) { location.reload(); return; }
+  editProfile(FhirProfiles.activeName() || (FhirProfiles.list()[0] || {}).name || '');
+});
+
+// Save: store the profile without switching to it (the active one is refreshed in place).
 document.getElementById('fhirServerSettingsForm').addEventListener('submit', function(e) {
   e.preventDefault();
-  const url = document.getElementById('fhirServerUrlInput').value;
-  const authMode = document.querySelector('input[name="authMode"]:checked').value;
-
-  localStorage.setItem('fhir_server_url', url);
-  localStorage.setItem('fhirAuthMode', authMode);
-
-  // Clear old auth format
-  localStorage.removeItem('useFhirAuth');
-
-  if (authMode === 'basic') {
-    const username = document.getElementById('fhirUsernameInput').value.trim();
-    const password = document.getElementById('fhirPasswordInput').value.trim();
-    if (username) localStorage.setItem('fhirUsername', username);
-    else localStorage.removeItem('fhirUsername');
-    if (password) localStorage.setItem('fhirPassword', password);
-    else localStorage.removeItem('fhirPassword');
-  } else {
-    localStorage.removeItem('fhirUsername');
-    localStorage.removeItem('fhirPassword');
-  }
-
-  if (authMode === 'smart') {
-    localStorage.setItem('smart_client_id', document.getElementById('smartClientId').value.trim());
-    localStorage.setItem('smart_scopes', document.getElementById('smartScopes').value.trim());
-  }
-
-  location.reload();
+  const name = saveEditedProfile();
+  if (!name) return;
+  if (name === FhirProfiles.activeName()) { location.reload(); return; }
+  editProfile(name);
+  showToastIfAvailable(`Profile "${name}" saved.`);
 });
+
+// Save & use: store the profile and make it the active context.
+document.getElementById('profileSaveUseBtn').addEventListener('click', function() {
+  const name = saveEditedProfile();
+  if (name) FhirProfiles.activate(name);
+});
+
+function showToastIfAvailable(message) {
+  if (typeof showToast === 'function') showToast('success', 'Settings', message);
+}
 
 // ── Populate fields on modal open ────────────────────────────────────────────
 document.getElementById('fhirServerModal').addEventListener('show.bs.modal', function() {
-  const savedUrl = localStorage.getItem('fhir_server_url');
-  document.getElementById('fhirServerUrlInput').value = savedUrl || 'https://smile.sparked-fhir.com/aucore/fhir/DEFAULT';
-
-  // Determine auth mode (support legacy useFhirAuth)
-  let authMode = localStorage.getItem('fhirAuthMode');
-  if (!authMode) {
-    // Migrate from old checkbox-based setting
-    const legacyUseAuth = localStorage.getItem('useFhirAuth') === 'true';
-    authMode = legacyUseAuth ? 'basic' : 'none';
-  }
-
-  // Set radio button
-  const radio = document.querySelector(`input[name="authMode"][value="${authMode}"]`);
-  if (radio) radio.checked = true;
-  updateAuthModeUI();
-
-  // Basic auth fields
-  document.getElementById('fhirUsernameInput').value = localStorage.getItem('fhirUsername') || '';
-  document.getElementById('fhirPasswordInput').value = localStorage.getItem('fhirPassword') || '';
-
-  // SMART fields
-  document.getElementById('smartClientId').value = localStorage.getItem('smart_client_id') || '';
-  document.getElementById('smartScopes').value = localStorage.getItem('smart_scopes') || 'launch/patient openid fhirUser patient/*.rs offline_access';
-
-  // Restore discovered endpoints
-  const savedAuthUrl = localStorage.getItem('smart_auth_url');
-  const savedTokenUrl = localStorage.getItem('smart_token_url');
-  if (savedAuthUrl || savedTokenUrl) {
-    document.getElementById('smartAuthUrl').value = savedAuthUrl || '';
-    document.getElementById('smartTokenUrl').value = savedTokenUrl || '';
-    document.getElementById('smartEndpoints').style.display = '';
-    document.getElementById('smartLaunchBtn').disabled = false;
-  } else {
-    document.getElementById('smartEndpoints').style.display = 'none';
-    document.getElementById('smartLaunchBtn').disabled = true;
-  }
-
-  updateSmartTokenUI();
+  const active = FhirProfiles.activeName();
+  const first = (FhirProfiles.list()[0] || {}).name || '';
+  editProfile(FhirProfiles.find(active) ? active : first);
 });
 </script>
