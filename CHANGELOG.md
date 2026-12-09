@@ -6,6 +6,17 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.2.1 (2026-12-09)
+
+### Bug Fixes
+
+- **filler**: List radiology organisations on the airport board
+  ([`4b22a8c`](https://github.com/mjosborne1/Patient-Referral/commit/4b22a8c9d3fce0b18dff88f6d243412f8cfe5fae))
+
+- **filler**: Warn when a requisition identifies more than one request
+  ([`a16ef62`](https://github.com/mjosborne1/Patient-Referral/commit/a16ef621c4b73976f6e23e06ea52cd5205483f1b))
+
+
 ## v1.2.0 (2026-12-09)
 
 ### Bug Fixes
