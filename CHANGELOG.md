@@ -6,6 +6,24 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.2.0 (2026-12-09)
+
+### Bug Fixes
+
+- **filler**: Explain a 401/403 from $transfer as an account permission refusal
+  ([`d745a1d`](https://github.com/mjosborne1/Patient-Referral/commit/d745a1dcb3c4ac162a2b6689a323f928dfa29fa8))
+
+### Documentation
+
+- **filler**: Record the live $transfer run against the Sparked server
+  ([`e94d323`](https://github.com/mjosborne1/Patient-Referral/commit/e94d323e7fc3ffdc27fb91ae49950210c772532b))
+
+### Features
+
+- **filler**: Transfer a requisition to another organisation with $transfer
+  ([`2dd31f2`](https://github.com/mjosborne1/Patient-Referral/commit/2dd31f2ac5a7af9b917af4534272ac073e84ca11))
+
+
 ## v1.1.0 (2026-11-16)
 
 ### Features
