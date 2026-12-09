@@ -95,3 +95,15 @@ system that `bundler.py` and `referral_bundler.py` write to `Task.groupIdentifie
   versionId 1, owned by Bathurst. The server lets only filler-side accounts call the operation,
   which matches the IG (the receiving filler invokes it). The app now explains 401/403 and points
   to FHIR Server Settings. A successful run needs a filler-capable account.
+- **Live run with a filler account, 2026-12-09:** `26-334580` to `kununurra-pathology` returned `ok`
+  with `groupTask` `Task/113253`. The server applied the IG exactly:
+  - old group Task and its 5 child Tasks: `cancelled` / `request-transferred`, tagged
+    `request-transferred`, owner unchanged (Bathurst);
+  - new group Task `113253` and 5 child Tasks: `requested` / `transferred-request`, owned by Kununurra,
+    `partOf` the new group Task, tagged `request-transferred`, `authoredOn` set to the transfer time.
+
+  Afterwards the app's lookup shows Kununurra as owner with 1 previous set. The airport board lists
+  Kununurra with the new group Task row. Repeating the transfer returns `already-fulfiller` with
+  `Task/113253`. The server leaves `display` off the result Coding, so the app falls back to the code.
+- **Demo setup:** run the airport with a filler account in FHIR Server Settings. The placer account
+  gets a 403.

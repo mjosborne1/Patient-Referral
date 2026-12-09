@@ -29,4 +29,4 @@ Each slice is built test-first (red, then green, then refactor).
 ## 4. Verification
 
 - [x] 4.1 `.env.example`: `OWN_REQUISITION_SYSTEM`
-- [ ] 4.2 Live smoke run against the Sparked server on an own requisition (with approval); record findings in the design
+- [x] 4.2 Live smoke run against the Sparked server on an own requisition (with approval); record findings in the design
