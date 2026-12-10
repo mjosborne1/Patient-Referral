@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.7.0 (2026-12-10)
+
+### Features
+
+- **referral**: Tag each pathology test with its own specimen tube
+  ([`ab25c82`](https://github.com/mjosborne1/Patient-Referral/commit/ab25c829ef2de140b8a46fdef1625603e88a97e8))
+
+
 ## v1.6.0 (2026-12-10)
 
 ### Features
