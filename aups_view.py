@@ -87,7 +87,7 @@ COLUMNS = {
     'MedicationRequest': ['Medicine', 'Dosage', 'Status', 'Date'],
     'Immunization': ['Vaccine', 'Date', 'Status', 'Notes'],
     'Procedure': ['Procedure', 'Date', 'Status', 'Reason'],
-    'Encounter': ['Encounter', 'Date', 'Status', 'Practitioner', 'Location'],
+    'Encounter': ['Encounter', 'Visit ID', 'Date', 'Status', 'Practitioner', 'Location'],
     'Observation': ['Observation', 'Result', 'Date', 'Interpretation'],
     'DiagnosticReport': ['Report', 'Conclusion', 'Date', 'Status'],
     'Device': ['Device', 'Status'],
@@ -174,6 +174,15 @@ ENCOUNTER_CLASSES = {
     'IMP': 'Inpatient', 'ACUTE': 'Inpatient acute', 'NONAC': 'Inpatient non-acute',
     'OBSENC': 'Observation', 'PRENC': 'Pre-admission', 'SS': 'Short stay', 'VR': 'Virtual',
 }
+
+
+def visit_id(encounter):
+    """The visit number: the identifier typed VN (v2-0203), else the first identifier with a value."""
+    identifiers = [i for i in encounter.get('identifier', []) if i.get('value')]
+    for identifier in identifiers:
+        if any(c.get('code') == 'VN' for c in (identifier.get('type') or {}).get('coding', [])):
+            return identifier['value']
+    return identifiers[0]['value'] if identifiers else ''
 
 
 def fmt_visit_period(p):
@@ -452,7 +461,8 @@ def _row(res, resolver):
                 places.append(name)
         location = ', '.join(places) or resolver.display(res.get('serviceProvider'), res)
         status = res.get('status', '')
-        return {'Encounter': kind or 'Encounter', 'Date': fmt_visit_period(res.get('period')),
+        return {'Encounter': kind or 'Encounter', 'Visit ID': visit_id(res),
+                'Date': fmt_visit_period(res.get('period')),
                 'Status': status, 'Practitioner': practitioners, 'Location': location, '_status': status}
     if rt == 'Procedure':
         status = res.get('status', '')

@@ -160,6 +160,7 @@ def _encounter_summary(encounter, *extra):
 def test_an_encounter_row_shows_type_date_status_practitioner_and_location():
     # Shaped like a Best Practice $summary Encounter.
     encounter = {"resourceType": "Encounter", "id": "enc", "status": "finished",
+                 "identifier": [{"system": "http://bps/fhir/visit-id", "value": "9175"}],
                  "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB"},
                  "type": [{"coding": [{"system": "http://bps/fhir/CodeSystem/encounter-type", "code": "1"}],
                            "text": "Surgery"}],
@@ -172,9 +173,10 @@ def test_an_encounter_row_shows_type_date_status_practitioner_and_location():
 
     [sec] = parse_summary(_encounter_summary(encounter, practitioner, location))["sections"]
 
-    assert sec["groups"][0]["columns"] == ["Encounter", "Date", "Status", "Practitioner", "Location"]
+    assert sec["groups"][0]["columns"] == ["Encounter", "Visit ID", "Date", "Status", "Practitioner", "Location"]
     [row] = rows(sec, "Encounter")
     assert row["Encounter"] == "Surgery"
+    assert row["Visit ID"] == "9175"
     assert row["Date"] == "2026-07-29"
     assert row["Status"] == "finished"
     assert row["Practitioner"] == "Josie Amedos"
@@ -194,3 +196,16 @@ def test_an_encounter_falls_back_to_its_class_and_service_provider():
     assert row["Date"] == "2026-07-28 – 2026-07-30"
     assert row["Location"] == "Landon Home Practice"
     assert row["Practitioner"] == ""
+    assert row["Visit ID"] == ""
+
+
+def test_the_visit_number_identifier_is_preferred():
+    encounter = {"resourceType": "Encounter", "id": "enc", "status": "finished", "class": {"code": "AMB"},
+                 "identifier": [
+                     {"system": "http://example.org/encounter-uuid", "value": "abc"},
+                     {"type": {"coding": [{"system": "http://terminology.hl7.org/CodeSystem/v2-0203", "code": "VN"}]},
+                      "system": "http://example.org/visit", "value": "V-42"}]}
+
+    [sec] = parse_summary(_encounter_summary(encounter))["sections"]
+
+    assert rows(sec, "Encounter")[0]["Visit ID"] == "V-42"
