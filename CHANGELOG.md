@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.4.3 (2026-12-10)
+
+### Bug Fixes
+
+- **ui**: Show resources whose type is a list in the patient summary
+  ([`7d02f34`](https://github.com/mjosborne1/Patient-Referral/commit/7d02f340ebcb822e1a381cea89ca794b4ef1c563))
+
+
 ## v1.4.2 (2026-12-10)
 
 ### Bug Fixes
