@@ -6,6 +6,19 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.4.1 (2026-12-10)
+
+### Bug Fixes
+
+- **ui**: Explain why the patient list failed to load
+  ([`0a7477a`](https://github.com/mjosborne1/Patient-Referral/commit/0a7477a3e7ca506485cc4e7dde6a1839f904f886))
+
+### Refactoring
+
+- **ui**: Share one fhirHeaders() helper across pages
+  ([`9b2ccb9`](https://github.com/mjosborne1/Patient-Referral/commit/9b2ccb9f51af0860d9a7b7cbdb10455f8cd844d8))
+
+
 ## v1.4.0 (2026-12-09)
 
 ### Features
