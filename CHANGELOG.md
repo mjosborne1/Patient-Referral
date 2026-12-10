@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.6.0 (2026-12-10)
+
+### Features
+
+- **ui**: Show the visit ID in patient summary encounter rows
+  ([`9b3fcc4`](https://github.com/mjosborne1/Patient-Referral/commit/9b3fcc45b0bcc5d71457054fbc56b8f50caa2dd0))
+
+
 ## v1.5.0 (2026-12-10)
 
 ### Bug Fixes
