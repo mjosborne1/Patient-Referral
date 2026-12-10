@@ -122,3 +122,26 @@ def test_known_sections_get_a_standard_heading_and_icon_with_document_title_as_s
     assert section(view, "48765-2")["heading"] == "Allergies & Intolerances"
     assert section(view, "10160-0")["heading"] == "Medications"
     assert all(s["icon"] and s["anchor"] for s in view["sections"])
+
+
+def test_a_resource_whose_type_is_a_list_is_labelled_from_it():
+    # Encounter.type (like Location.type, Organization.type) is 0..*: a list of CodeableConcepts.
+    encounter = {"resourceType": "Encounter", "id": "enc-1", "status": "finished",
+                 "type": [{"coding": [{"system": "http://snomed.info/sct", "code": "185349003",
+                                       "display": "Encounter for check up"}]}]}
+    bundle = {"resourceType": "Bundle", "type": "document", "entry": [
+        {"fullUrl": "urn:uuid:comp", "resource": {
+            "resourceType": "Composition", "status": "final", "title": "Summary",
+            "section": [{"title": "Encounters", "code": {"coding": [{"code": "46240-8"}]},
+                         "entry": [{"reference": "urn:uuid:enc-1"}]}]}},
+        {"fullUrl": "urn:uuid:enc-1", "resource": encounter}]}
+
+    [sec] = parse_summary(bundle)["sections"]
+
+    assert rows(sec, "Encounter")[0]["Item"] == "Encounter for check up"
+
+
+def test_cc_text_reads_a_list_of_codeable_concepts():
+    from aups_view import cc_text
+    assert cc_text([{}, {"text": "Clinic"}, {"text": "Ward"}]) == "Clinic, Ward"
+    assert cc_text([], "n/a") == "n/a"

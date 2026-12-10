@@ -102,9 +102,13 @@ DEFAULT_COLUMNS = ['Item', 'Type']
 # --------------------------------------------------------------------------- helpers
 
 def cc_text(cc, default=''):
-    """Best human display for a CodeableConcept: text, then first coding display, then code."""
+    """Best human display for a CodeableConcept: text, then first coding display, then code.
+    Also takes a list of CodeableConcepts (e.g. Encounter.type, Organization.type, which are 0..*)
+    and joins their displays."""
     if not cc:
         return default
+    if isinstance(cc, list):
+        return ccs_text(cc) or default
     if cc.get('text'):
         return cc['text']
     for coding in cc.get('coding', []):
