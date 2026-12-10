@@ -6,6 +6,14 @@ squash-merged pull request titles on `main`. See [CONTRIBUTING.md](CONTRIBUTING.
 
 <!-- version list -->
 
+## v1.4.2 (2026-12-10)
+
+### Bug Fixes
+
+- **ui**: Stop a leftover SMART session token overriding basic auth
+  ([`63da1b7`](https://github.com/mjosborne1/Patient-Referral/commit/63da1b7591b06469d122658c65c9072094f7a611))
+
+
 ## v1.4.1 (2026-12-10)
 
 ### Bug Fixes
