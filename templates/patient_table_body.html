@@ -11,7 +11,15 @@
     </td>
 </tr>
 {% endfor %}
-{% if not patients %}
+{% if error_message %}
+<tr>
+    <td colspan="7" class="py-4">
+        <div class="alert alert-warning mb-0" role="alert">
+            <i class="fas fa-exclamation-triangle"></i> {{ error_message }}
+        </div>
+    </td>
+</tr>
+{% elif not patients %}
 <tr>
     <td colspan="7" class="text-center py-5">
         <div class="alert alert-info" role="alert">

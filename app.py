@@ -11,7 +11,7 @@ import base64
 import secrets
 from urllib.parse import urlencode, urlparse
 from fhirutils import fhir_get as _original_fhir_get, get_form_data
-from fhirutils import get_fhir_bearer_token, get_fhir_server_url, get_fhir_auth_credentials
+from fhirutils import get_fhir_bearer_token, get_fhir_server_url, get_fhir_auth_credentials, fhir_failure_message
 from bundler import create_request_bundle
 from referral_bundler import create_referral_bundle
 from provider_directory import search_providers, search_roles, search_practitioners_by_service, search_unified
@@ -492,6 +492,23 @@ def probe_for_total_count(current_page, per_page):
         logging.warning(f"Error during total count probe: {e}")
         return None
 
+def _patients_error(per_page, message, current_page=1, total_pages=1):
+    """Show why the patient list could not load: an error row for a table-body refresh, else the
+    full page with the message. Answers 200 so htmx swaps it in (it ignores error statuses)."""
+    logging.warning(f"Patient list: {message}")
+    hx_target = request.headers.get('HX-Target', '')
+    if request.headers.get('HX-Request') and 'patients-table-body' in hx_target:
+        resp = make_response(render_template('patient_table_body.html', patients=[], error_message=message))
+        for k, v in [('X-Current-Page', str(current_page)), ('X-Total-Pages', str(total_pages)),
+                     ('X-Total-Items', '0'), ('X-Per-Page', str(per_page)),
+                     ('X-Has-Next', 'false'), ('X-Has-Prev', str(current_page > 1).lower())]:
+            resp.headers[k] = v
+        return resp
+    return render_template('patients.html', patients=[], current_page=current_page, total_pages=total_pages,
+                           total_items=0, per_page=per_page, has_next=False, has_prev=current_page > 1,
+                           error_message=message)
+
+
 def _is_mpi_require_search_error(response) -> bool:
     """True when a FHIR server refuses a broad Patient query requiring specific search params."""
     if response.status_code not in (400, 422, 500):
@@ -562,8 +579,7 @@ def get_patients():
                 if not filtered_patients:
                     filtered_patients = patients
             else:
-                logging.error(f"Patient search failed: {response.status_code} {response.text[:200]}")
-                filtered_patients = []
+                return _patients_error(per_page, fhir_failure_message(response))
 
             # Apply pagination
             skip = (page - 1) * per_page
@@ -594,9 +610,11 @@ def get_patients():
                                        per_page=per_page,
                                        has_next=has_next,
                                        has_prev=has_prev)
+        except requests.RequestException as e:
+            return _patients_error(per_page, fhir_failure_message(error=e))
         except Exception as e:
-            logging.error(f"Error searching patients: {e}")
-            return jsonify({"error": "Search failed"}), 500
+            logging.exception("Error searching patients")
+            return _patients_error(per_page, f"Patient search failed: {type(e).__name__}: {e}")
     else:
         # Regular pagination without search
         # Make FHIR request with pagination using FHIR standard _offset parameter
@@ -628,15 +646,8 @@ def get_patients():
                     page_response = fhir_get(current_url, fhir_server_url=get_fhir_server_url(), auth_credentials=get_fhir_auth_credentials(), timeout=10)
                     
                     if page_response.status_code != 200:
-                        return render_template('patients.html', 
-                                             patients=[],
-                                             current_page=page,
-                                             total_pages=1,
-                                             total_items=0,
-                                             per_page=per_page,
-                                             has_next=False,
-                                             has_prev=True,
-                                             error_message=f"Failed to navigate to page {page}. Could not load page {current_page}.")
+                        return _patients_error(per_page, f"Could not page to page {page}. "
+                                               + fhir_failure_message(page_response), current_page=page)
                     
                     bundle = page_response.json()
                     bundle_links = bundle.get('link', [])
@@ -654,26 +665,12 @@ def get_patients():
                             current_url = f"/Patient?{parsed_url.query}"
                             current_page += 1
                         else:
-                            return render_template('patients.html', 
-                                                 patients=[],
-                                                 current_page=page,
-                                                 total_pages=1,
-                                                 total_items=0,
-                                                 per_page=per_page,
-                                                 has_next=False,
-                                                 has_prev=True,
-                                                 error_message="Invalid FHIR pagination link format.")
+                            return _patients_error(per_page, "Invalid FHIR pagination link format.",
+                                                   current_page=page)
                     else:
                         # No next link found - this means we've reached the end
-                        return render_template('patients.html', 
-                                             patients=[],
-                                             current_page=page,
-                                             total_pages=current_page,
-                                             total_items=0,
-                                             per_page=per_page,
-                                             has_next=False,
-                                             has_prev=True,
-                                             error_message=f"Page {page} not available. Only {current_page} pages exist.")
+                        return _patients_error(per_page, f"Page {page} not available. Only {current_page} pages exist.",
+                                               current_page=page, total_pages=current_page)
                 
                 # Now fetch the target page
                 query_url = current_url
@@ -682,15 +679,7 @@ def get_patients():
                 logging.info(f"Target page response status: {response.status_code}")
                 
                 if response.status_code != 200:
-                    return render_template('patients.html', 
-                                         patients=[],
-                                         current_page=page,
-                                         total_pages=1,
-                                         total_items=0,
-                                         per_page=per_page,
-                                         has_next=False,
-                                         has_prev=True,
-                                         error_message=f"Failed to load page {page} using FHIR pagination links.")
+                    return _patients_error(per_page, fhir_failure_message(response), current_page=page)
             
             if response.status_code == 200:
                 bundle = response.json()
@@ -779,17 +768,6 @@ def get_patients():
                                          per_page=per_page,
                                          has_next=has_next,
                                          has_prev=has_prev)
-            elif response.status_code == 401:
-                # Authentication failure - return empty results instead of error
-                logging.warning(f"Authentication failed for FHIR server: {response.text}")
-                return render_template('patients.html', 
-                                     patients=[],
-                                     current_page=1,
-                                     total_pages=1,
-                                     total_items=0,
-                                     per_page=per_page,
-                                     has_next=False,
-                                     has_prev=False)
             elif _is_mpi_require_search_error(response):
                 # MPI server requires a patient name to search; return helpful empty state.
                 logging.info("MPI server requires a name search — returning empty patient list with prompt")
@@ -811,11 +789,13 @@ def get_patients():
                                        has_prev=False,
                                        error_message=mpi_msg)
             else:
-                logging.error(f"FHIR request failed with status: {response.status_code}, response: {response.text}")
-                return jsonify({"error": "Failed to fetch patients"}), 500
+                return _patients_error(per_page, fhir_failure_message(response), current_page=page)
+        except requests.RequestException as e:
+            return _patients_error(per_page, fhir_failure_message(error=e), current_page=page)
         except Exception as e:
-            logging.error(f"Error in get_patients: {e}")
-            return jsonify({"error": "Internal server error"}), 500
+            logging.exception("Error in get_patients")
+            return _patients_error(per_page, f"Could not load patients: {type(e).__name__}: {e}",
+                                   current_page=page)
 
 @app.route('/fhir/search_patients', methods=['POST'])
 @login_required

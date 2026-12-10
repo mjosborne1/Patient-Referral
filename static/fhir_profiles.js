@@ -59,7 +59,7 @@
         if (localStorage.getItem(PROFILES_KEY) !== null) return;
         const current = fromActiveKeys();
         if (current.url || current.username) {
-            const profile = {name: current.username || 'Default', ...current};
+            const profile = {name: current.username || 'Default', ...current, url: current.url.trim()};
             store([profile]);
             localStorage.setItem(ACTIVE_KEY, profile.name);
             apply(profile);
@@ -72,7 +72,8 @@
     // Write a profile into the active keys (or clear them when profile is null).
     function apply(profile) {
         Object.entries(ACTIVE_KEYS).forEach(([field, key]) => {
-            const value = profile ? (profile[field] || '') : '';
+            let value = profile ? (profile[field] || '') : '';
+            if (field === 'url') value = value.trim();  // a pasted URL often carries a trailing space
             // Basic credentials only travel with a basic-auth profile.
             const unused = profile && (field === 'username' || field === 'password') && profile.authMode !== 'basic';
             if (value && !unused) localStorage.setItem(key, value);
@@ -170,7 +171,7 @@
     // The server reads these to pick the FHIR server and credentials (fhirutils.py).
     function fhirHeaders(extra) {
         const headers = {...(extra || {})};
-        const url = localStorage.getItem('fhir_server_url');
+        const url = (localStorage.getItem('fhir_server_url') || '').trim();
         if (url) headers['X-FHIR-Server-URL'] = url;
         const authMode = localStorage.getItem('fhirAuthMode') ||
             (localStorage.getItem('useFhirAuth') === 'true' ? 'basic' : 'none');

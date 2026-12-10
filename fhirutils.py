@@ -142,10 +142,40 @@ def get_fhir_bearer_token():
 
 def get_fhir_server_url():
     # Try to get from custom header (set by frontend from localStorage), fallback to default
-    url = request.headers.get('X-FHIR-Server-URL')
+    # Strip whitespace: a URL pasted into Settings with a trailing space otherwise builds
+    # "…/fhir /Patient", which the server answers with an error.
+    url = (request.headers.get('X-FHIR-Server-URL') or '').strip()
     if not url:
-        url = os.environ.get('FHIR_SERVER_URL', 'https://aucore.aidbox.beda.software/fhir')
+        url = os.environ.get('FHIR_SERVER_URL', 'https://aucore.aidbox.beda.software/fhir').strip()
     return url
+
+
+def fhir_failure_message(response=None, error=None):
+    """A readable reason a FHIR request failed: the HTTP status, the OperationOutcome diagnostics
+    (or the start of the body), and a hint for the usual causes. Pass the failed response, or the
+    requests exception when the server could not be reached."""
+    if error is not None:
+        return (f"Could not reach the FHIR server ({type(error).__name__}: {error}). "
+                "Check the server URL in Settings and that this machine can reach it.")
+    status = f"{response.status_code} {response.reason or ''}".strip()
+    detail = ''
+    try:
+        body = response.json()
+        if body.get('resourceType') == 'OperationOutcome':
+            detail = '; '.join(i.get('diagnostics') or i.get('details', {}).get('text', '')
+                               for i in body.get('issue', []) if i.get('diagnostics') or i.get('details'))
+    except ValueError:
+        # An HTML error page (e.g. a proxy's login page) says nothing useful in one line.
+        if 'html' not in response.headers.get('Content-Type', '').lower():
+            detail = (response.text or '').strip()[:200]
+    message = f"The FHIR server returned {status} for {response.request.method if response.request else 'GET'} {response.url}"
+    if detail:
+        message += f": {detail}"
+    if response.status_code in (401, 403):
+        message += ". Check the username and password (or token) in Settings."
+    elif response.status_code in (400, 404, 405):
+        message += ". Check the server URL in Settings: it should be the FHIR base, ending before the resource type (e.g. …/fhir)."
+    return message
 
 def get_fhir_auth_credentials():
     """Returns (username, password) tuple, or None for unauthenticated requests.
