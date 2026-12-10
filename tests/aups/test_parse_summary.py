@@ -138,10 +138,59 @@ def test_a_resource_whose_type_is_a_list_is_labelled_from_it():
 
     [sec] = parse_summary(bundle)["sections"]
 
-    assert rows(sec, "Encounter")[0]["Item"] == "Encounter for check up"
+    assert rows(sec, "Encounter")[0]["Encounter"] == "Encounter for check up"
 
 
 def test_cc_text_reads_a_list_of_codeable_concepts():
     from aups_view import cc_text
     assert cc_text([{}, {"text": "Clinic"}, {"text": "Ward"}]) == "Clinic, Ward"
     assert cc_text([], "n/a") == "n/a"
+
+
+def _encounter_summary(encounter, *extra):
+    return {"resourceType": "Bundle", "type": "document", "entry": [
+        {"fullUrl": "urn:uuid:comp", "resource": {
+            "resourceType": "Composition", "status": "final", "title": "Summary",
+            "section": [{"title": "Encounters", "code": {"coding": [{"code": "46240-8"}]},
+                         "entry": [{"reference": "urn:uuid:enc"}]}]}},
+        {"fullUrl": "urn:uuid:enc", "resource": encounter},
+        *[{"fullUrl": f"urn:uuid:{r['id']}", "resource": r} for r in extra]]}
+
+
+def test_an_encounter_row_shows_type_date_status_practitioner_and_location():
+    # Shaped like a Best Practice $summary Encounter.
+    encounter = {"resourceType": "Encounter", "id": "enc", "status": "finished",
+                 "class": {"system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB"},
+                 "type": [{"coding": [{"system": "http://bps/fhir/CodeSystem/encounter-type", "code": "1"}],
+                           "text": "Surgery"}],
+                 "participant": [{"individual": {"reference": "urn:uuid:prac", "display": "Dr Stale Display"}}],
+                 "period": {"start": "2026-07-29T09:00:00+10:00", "end": "2026-07-29T09:20:00+10:00"},
+                 "location": [{"location": {"reference": "urn:uuid:loc", "display": "Main surgery"}}],
+                 "serviceProvider": {"display": "Landon Home Practice"}}
+    practitioner = {"resourceType": "Practitioner", "id": "prac", "name": [{"given": ["Josie"], "family": "Amedos"}]}
+    location = {"resourceType": "Location", "id": "loc", "name": "Consult room 2"}
+
+    [sec] = parse_summary(_encounter_summary(encounter, practitioner, location))["sections"]
+
+    assert sec["groups"][0]["columns"] == ["Encounter", "Date", "Status", "Practitioner", "Location"]
+    [row] = rows(sec, "Encounter")
+    assert row["Encounter"] == "Surgery"
+    assert row["Date"] == "2026-07-29"
+    assert row["Status"] == "finished"
+    assert row["Practitioner"] == "Josie Amedos"
+    assert row["Location"] == "Consult room 2"
+
+
+def test_an_encounter_falls_back_to_its_class_and_service_provider():
+    encounter = {"resourceType": "Encounter", "id": "enc", "status": "in-progress",
+                 "class": {"code": "AMB"},
+                 "period": {"start": "2026-07-28", "end": "2026-07-30"},
+                 "serviceProvider": {"display": "Landon Home Practice"}}
+
+    [sec] = parse_summary(_encounter_summary(encounter))["sections"]
+    [row] = rows(sec, "Encounter")
+
+    assert row["Encounter"] == "Ambulatory"
+    assert row["Date"] == "2026-07-28 – 2026-07-30"
+    assert row["Location"] == "Landon Home Practice"
+    assert row["Practitioner"] == ""

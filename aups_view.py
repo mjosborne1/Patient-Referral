@@ -87,6 +87,7 @@ COLUMNS = {
     'MedicationRequest': ['Medicine', 'Dosage', 'Status', 'Date'],
     'Immunization': ['Vaccine', 'Date', 'Status', 'Notes'],
     'Procedure': ['Procedure', 'Date', 'Status', 'Reason'],
+    'Encounter': ['Encounter', 'Date', 'Status', 'Practitioner', 'Location'],
     'Observation': ['Observation', 'Result', 'Date', 'Interpretation'],
     'DiagnosticReport': ['Report', 'Conclusion', 'Date', 'Status'],
     'Device': ['Device', 'Status'],
@@ -165,6 +166,21 @@ def fmt_period(p):
     if start and end:
         return f'{start} – {end}'
     return start or (f'until {end}' if end else '')
+
+
+# v3-ActCode Encounter.class codes, for an Encounter with no type.
+ENCOUNTER_CLASSES = {
+    'AMB': 'Ambulatory', 'EMER': 'Emergency', 'FLD': 'Field', 'HH': 'Home health',
+    'IMP': 'Inpatient', 'ACUTE': 'Inpatient acute', 'NONAC': 'Inpatient non-acute',
+    'OBSENC': 'Observation', 'PRENC': 'Pre-admission', 'SS': 'Short stay', 'VR': 'Virtual',
+}
+
+
+def fmt_visit_period(p):
+    """A period that starts and ends on the same day reads as that one day."""
+    if p and p.get('start') and fmt_date(p.get('start')) == fmt_date(p.get('end')):
+        return fmt_date(p['start'])
+    return fmt_period(p)
 
 
 def fmt_age(a):
@@ -421,6 +437,23 @@ def _row(res, resolver):
                 'Date': fmt_choice(res, 'occurrence'),
                 'Status': status,
                 'Notes': ' '.join(t for t in (dose, notes_text(res)) if t), '_status': status}
+    if rt == 'Encounter':
+        cls = res.get('class') or {}
+        kind = (cc_text(res.get('type')) or cc_text(res.get('serviceType')) or cls.get('display')
+                or ENCOUNTER_CLASSES.get(cls.get('code', ''), cls.get('code', '')))
+        practitioners = ', '.join(n for n in (resolver.display(p.get('individual'), res)
+                                              for p in res.get('participant', [])) if n)
+        places = []
+        for loc in res.get('location', []):
+            ref = loc.get('location') or {}
+            target = resolver.resolve(ref, res) if ref else None
+            name = (target or {}).get('name') or ref.get('display', '')
+            if name:
+                places.append(name)
+        location = ', '.join(places) or resolver.display(res.get('serviceProvider'), res)
+        status = res.get('status', '')
+        return {'Encounter': kind or 'Encounter', 'Date': fmt_visit_period(res.get('period')),
+                'Status': status, 'Practitioner': practitioners, 'Location': location, '_status': status}
     if rt == 'Procedure':
         status = res.get('status', '')
         return {'Procedure': cc_text(res.get('code'), 'Unknown procedure'),
