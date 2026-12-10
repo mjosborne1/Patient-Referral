@@ -1,3 +1,4 @@
+import base64
 import os
 import logging
 import requests
@@ -133,12 +134,24 @@ def get_form_data(request):
 
 # ── Per-request FHIR server URL and credentials ──────────────────────────────
 
+def _same_server(a, b):
+    return (a or '').strip().rstrip('/') == (b or '').strip().rstrip('/')
+
+
 def get_fhir_bearer_token():
-    """Get Bearer token from request header (preferred) or Flask session."""
+    """The SMART bearer token for this request: the browser's X-FHIR-Bearer-Token header, else the
+    token a SMART launch left in the Flask session, but only when the browser has not said how to
+    authenticate otherwise. Basic credentials win, and a session token is never sent to a server
+    other than the one it was issued for (a leftover token otherwise overrides the active profile)."""
     token = request.headers.get('X-FHIR-Bearer-Token')
-    if not token:
-        token = session.get('smart_access_token')
-    return token
+    if token:
+        return token
+    if request.headers.get('X-FHIR-Username'):
+        return None
+    browser_url = request.headers.get('X-FHIR-Server-URL')
+    if browser_url and not _same_server(browser_url, session.get('smart_fhir_url')):
+        return None
+    return session.get('smart_access_token')
 
 def get_fhir_server_url():
     # Try to get from custom header (set by frontend from localStorage), fallback to default
@@ -148,6 +161,24 @@ def get_fhir_server_url():
     if not url:
         url = os.environ.get('FHIR_SERVER_URL', 'https://aucore.aidbox.beda.software/fhir').strip()
     return url
+
+
+def _credentials_sent(response):
+    """How the failed request authenticated, for the message: the basic username (never the
+    password), a bearer token, or nothing."""
+    request_sent = getattr(response, 'request', None)
+    if request_sent is None:
+        return ''
+    authorization = request_sent.headers.get('Authorization', '')
+    if authorization.startswith('Basic '):
+        try:
+            username = base64.b64decode(authorization[6:]).decode('utf-8').split(':', 1)[0]
+        except (ValueError, UnicodeDecodeError):
+            username = '?'
+        return f"sent as basic user {username}"
+    if authorization.startswith('Bearer '):
+        return "sent with a SMART bearer token"
+    return "sent without credentials"
 
 
 def fhir_failure_message(response=None, error=None):
@@ -169,6 +200,9 @@ def fhir_failure_message(response=None, error=None):
         if 'html' not in response.headers.get('Content-Type', '').lower():
             detail = (response.text or '').strip()[:200]
     message = f"The FHIR server returned {status} for {response.request.method if response.request else 'GET'} {response.url}"
+    sent = _credentials_sent(response)
+    if sent:
+        message += f" ({sent})"
     if detail:
         message += f": {detail}"
     if response.status_code in (401, 403):

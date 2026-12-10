@@ -98,3 +98,59 @@ def test_a_table_body_refresh_shows_the_error_as_a_row(client, requests_mock):
     assert resp.headers["X-Total-Pages"] == "1"
     assert "<tr" in html and "404 Not Found" in html
     assert "No Patients Found" not in html
+
+
+# ── Which credentials reach the FHIR server ───────────────────────────────────
+BUNDLE = {"resourceType": "Bundle", "entry": [{"resource": PATIENT}]}
+BASIC = {**HEADERS, "X-FHIR-Username": "filler", "X-FHIR-Password": "secret"}
+
+
+def _with_session_token(client, fhir_url):
+    with client.session_transaction() as sess:
+        sess["smart_access_token"] = "leftover-token"
+        sess["smart_fhir_url"] = fhir_url
+
+
+def test_basic_credentials_win_over_a_leftover_smart_session_token(client, requests_mock):
+    _with_session_token(client, BASE)
+    requests_mock.get(f"{BASE}/Patient", json=BUNDLE)
+
+    client.get("/fhir/Patients", headers=BASIC)
+
+    assert requests_mock.last_request.headers["Authorization"].startswith("Basic ")
+
+
+def test_a_session_token_for_another_server_is_not_sent(client, requests_mock):
+    _with_session_token(client, "https://other.test/fhir")
+    requests_mock.get(f"{BASE}/Patient", json=BUNDLE)
+
+    client.get("/fhir/Patients", headers=HEADERS)
+
+    assert "Authorization" not in requests_mock.last_request.headers
+
+
+def test_a_session_token_for_the_same_server_is_still_used(client, requests_mock):
+    _with_session_token(client, BASE + "/")
+    requests_mock.get(f"{BASE}/Patient", json=BUNDLE)
+
+    client.get("/fhir/Patients", headers=HEADERS)
+
+    assert requests_mock.last_request.headers["Authorization"] == "Bearer leftover-token"
+
+
+def test_a_refusal_says_which_basic_user_was_sent(client, requests_mock):
+    requests_mock.get(f"{BASE}/Patient", status_code=403, reason="Forbidden", text="")
+
+    html = client.get("/fhir/Patients", headers=BASIC).get_data(as_text=True)
+
+    assert "403 Forbidden" in html
+    assert "as basic user filler" in html
+    assert "secret" not in html
+
+
+def test_a_refusal_says_a_bearer_token_was_sent(client, requests_mock):
+    requests_mock.get(f"{BASE}/Patient", status_code=403, reason="Forbidden", text="")
+
+    html = client.get("/fhir/Patients", headers={**HEADERS, "X-FHIR-Bearer-Token": "t"}).get_data(as_text=True)
+
+    assert "with a SMART bearer token" in html
