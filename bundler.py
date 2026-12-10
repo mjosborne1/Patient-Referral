@@ -66,6 +66,8 @@ import base64
 import requests
 from fhirclient.models import bundle, servicerequest, patient, encounter, practitioner, practitionerrole
 from fhirclient.models import location, task, communicationrequest, consent, documentreference, coverage, specimen
+import json
+import specimen as specimen_module  # tube presets; fhirclient already binds `specimen`
 
 def lookup_snomed_code(display_text, valueset_url):
     """
@@ -772,7 +774,33 @@ def create_request_bundle(form_data, fhir_server_url=None, auth_credentials=None
     specimen_id = None
     specimen_collected = form_data.get('specimenCollected') == 'true'
     
-    if request_category == "Pathology" and specimen_collected:
+    # Per-tube specimens (openspec add-specimen-per-request): one Specimen per tube, and each
+    # ServiceRequest references only the tube its test is tagged with.
+    tubes = form_data.get('specimens') or []
+    if isinstance(tubes, str):
+        try:
+            tubes = json.loads(tubes) if tubes.strip() else []
+        except ValueError:
+            logging.warning("Ignoring unparseable specimens field")
+            tubes = []
+    specimen_by_key = {}
+    if request_category == "Pathology" and specimen_collected and tubes:
+        for n, tube in enumerate(tubes, start=1):
+            tube_id = str(uuid.uuid4())
+            tube_resource = specimen_module.specimen_resource(
+                tube, tube_id, patient_reference, f"SPEC-{requisition_number}-{n}", get_localtime_bne())
+            if form_data.get('addNarrative') == 'true':
+                tube_resource["text"] = generate_narrative_text(tube_resource)
+            transaction_bundle["entry"].append({
+                "fullUrl": f"urn:uuid:{tube_id}",
+                "resource": tube_resource,
+                "request": {"method": "POST", "url": "Specimen"}
+            })
+            specimen_by_key[tube.get('key', '')] = {
+                "reference": f"Specimen/urn:uuid:{tube_id}" if USE_BROKEN_SMILECDR_MODE else f"urn:uuid:{tube_id}",
+                "display": f"Specimen: {specimen_module.tube_label(tube)}"
+            }
+    elif request_category == "Pathology" and specimen_collected:
         specimen_type = form_data.get('specimenType', '').strip()
         collection_method = form_data.get('collectionMethod', '').strip()
         body_site = form_data.get('bodySite', '').strip()
@@ -1092,8 +1120,13 @@ def create_request_bundle(form_data, fhir_server_url=None, auth_credentials=None
         if supporting_info:
             service_request["supportingInfo"] = supporting_info
         
-        # Add specimen references for pathology requests
-        if specimen_references and request_category == "Pathology":
+        # Add specimen references for pathology requests: the test's own tube, or (single-specimen
+        # form) the one specimen for every request.
+        if specimen_by_key and request_category == "Pathology":
+            tagged = specimen_by_key.get(test.get("specimen") or "")
+            if tagged:
+                service_request["specimen"] = [tagged]
+        elif specimen_references and request_category == "Pathology":
             service_request["specimen"] = specimen_references
                 
         # Add ServiceRequest to bundle

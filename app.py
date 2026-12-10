@@ -16,6 +16,7 @@ from bundler import create_request_bundle
 from referral_bundler import create_referral_bundle
 from provider_directory import search_providers, search_roles, search_practitioners_by_service, search_unified
 from codesearch import search_codes as cs_search
+import specimen
 from fhir_parser import extract_resources
 from aups_view import parse_summary
 from graph_builder import build_graph
@@ -1796,6 +1797,23 @@ def diag_valueset_expand():
         logging.error(f'CodeSearch error in diag_valueset_expand: {e}')
         testNames = []
     return render_template('partials/test_names.html', testNames=testNames)
+
+@app.route('/api/specimens/presets')
+def specimen_presets():
+    """Tube presets for the order form's Specimens list (specimen.py)."""
+    return jsonify(specimen.PRESETS)
+
+
+@app.route('/api/specimens/suggest', methods=['POST'])
+def specimen_suggest():
+    """For each test {code, display}: the suggested tube preset and why (or null)."""
+    tests = (request.get_json(silent=True) or {}).get('tests', [])
+    suggestions = []
+    for test in tests:
+        preset, reason = specimen.suggest_preset(test.get('code', ''), test.get('display', ''))
+        suggestions.append({'preset': preset, 'reason': reason})
+    return jsonify({'suggestions': suggestions})
+
 
 @app.route('/fhir/specialtyvalueset/expand')
 def specialty_valueset_expand():

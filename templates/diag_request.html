@@ -6,7 +6,7 @@
 }
 </style>
 <div class="modal fade" id="createDiagnosticRequestModal" tabindex="-1" aria-labelledby="createDiagnosticRequestLabel" aria-hidden="true">
-<div class="modal-dialog">
+<div class="modal-dialog modal-lg">
     <div class="modal-content">
       <form id="diagnosticRequestForm"
             hx-post="/fhir/diagnosticrequest/bundler/{{ patient.id }}" 
@@ -108,7 +108,7 @@
                     <label class="form-check-label" for="specimenCollected">
                         <strong>Specimen collected?</strong>
                     </label>
-                    <div class="form-text">Check this box if a specimen was collected for this pathology request.</div>
+                    <div class="form-text">Tick if tubes were collected here. Leave unticked when the collection centre collects.</div>
                 </div>
             </div>
             
@@ -124,7 +124,23 @@
           --> 
           <!-- Specimen Collection Section (shown only for Pathology) -->
           <div id="specimenSection" class="mb-3" style="display: none;">
-            <label class="form-label">Specimen Collection Details</label>
+            <!-- Tubes collected here; each pathology test is tagged to one (static/specimen_tagging.js) -->
+            <input type="hidden" id="specimensJson" name="specimens" value="[]">
+            <div class="d-flex align-items-center mb-2">
+              <label class="form-label fw-semibold mb-0">Specimens</label>
+              <div class="dropdown ms-auto">
+                <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  <i class="fas fa-plus me-1"></i>Add specimen
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end" id="specimenPresetMenu"></ul>
+              </div>
+            </div>
+            <div id="specimenList" class="mb-2"></div>
+            <div id="specimenEditorWrap" class="d-none">
+            <div class="d-flex align-items-center mb-1">
+              <small class="fw-semibold" id="specimenEditorTitle">Editing specimen</small>
+              <button type="button" class="btn btn-sm btn-link ms-auto" data-spec-action="close-editor">Done</button>
+            </div>
             <div class="card p-3">
               <div class="row">
                 <!-- Specimen Type -->
@@ -134,7 +150,7 @@
                     type="search" 
                     class="form-control" 
                     id="specimenType" 
-                    name="specimenType" 
+                    data-legacy-name="specimenType" 
                     placeholder="e.g. Blood, Urine, Swab..." 
                     autocomplete="off"
                     hx-get="/fhir/specimentype/expand"
@@ -148,8 +164,8 @@
                   <div id="specimenType-indicator" class="htmx-indicator">
                     <small class="text-muted">Searching...</small>
                   </div>
-                  <input type="hidden" id="specimenTypeCode" name="specimenTypeCode">
-                  <input type="hidden" id="specimenTypeDisplay" name="specimenTypeDisplay">
+                  <input type="hidden" id="specimenTypeCode" data-legacy-name="specimenTypeCode">
+                  <input type="hidden" id="specimenTypeDisplay" data-legacy-name="specimenTypeDisplay">
                 </div>
                 
                 <!-- Collection Method -->
@@ -159,7 +175,7 @@
                     type="search" 
                     class="form-control" 
                     id="collectionMethod" 
-                    name="collectionMethod" 
+                    data-legacy-name="collectionMethod" 
                     placeholder="e.g. Venipuncture, Swab..." 
                     autocomplete="off"
                     hx-get="/fhir/collectionmethod/expand"
@@ -173,8 +189,8 @@
                   <div id="collectionMethod-indicator" class="htmx-indicator">
                     <small class="text-muted">Searching...</small>
                   </div>
-                  <input type="hidden" id="collectionMethodCode" name="collectionMethodCode">
-                  <input type="hidden" id="collectionMethodDisplay" name="collectionMethodDisplay">
+                  <input type="hidden" id="collectionMethodCode" data-legacy-name="collectionMethodCode">
+                  <input type="hidden" id="collectionMethodDisplay" data-legacy-name="collectionMethodDisplay">
                 </div>
                 
                 <!-- Body Site -->
@@ -184,7 +200,7 @@
                     type="search" 
                     class="form-control" 
                     id="bodySite" 
-                    name="bodySite" 
+                    data-legacy-name="bodySite" 
                     placeholder="e.g. Left arm, Throat..." 
                     autocomplete="off"
                     hx-get="/fhir/bodysite/expand"
@@ -198,8 +214,8 @@
                   <div id="bodySite-indicator" class="htmx-indicator">
                     <small class="text-muted">Searching...</small>
                   </div>
-                  <input type="hidden" id="bodySiteCode" name="bodySiteCode">
-                  <input type="hidden" id="bodySiteDisplay" name="bodySiteDisplay">
+                  <input type="hidden" id="bodySiteCode" data-legacy-name="bodySiteCode">
+                  <input type="hidden" id="bodySiteDisplay" data-legacy-name="bodySiteDisplay">
                 </div>
               </div>
               
@@ -211,11 +227,12 @@
                     type="datetime-local" 
                     class="form-control" 
                     id="collectionDateTime" 
-                    name="collectionDateTime"
+                    data-legacy-name="collectionDateTime"
                   >
                   <div class="form-text">Leave blank to use current date/time</div>
                 </div>
               </div>
+            </div>
             </div>
           </div>
           <!--Non-fasting/fasting default to non-fasting-->
@@ -442,6 +459,7 @@
 </div>
 
 
+<script src="{{ url_for('static', filename='specimen_tagging.js') }}"></script>
 <script>
 window.selectedTests = Array.isArray(window.selectedTests) ? window.selectedTests : [];
 window.justAppliedOrderSet = false;
@@ -474,6 +492,8 @@ function renderSelectedTests() {
     }
     
     hidden.value = JSON.stringify(window.selectedTests);
+    // Pathology with "Specimen collected?": the tests become a table with a Specimen column.
+    if (window.SpecimenTagging) SpecimenTagging.refresh();
 }
 
 // ── Common Order Sets ─────────────────────────────────────────────────────────
@@ -1598,6 +1618,7 @@ function updateProviderDropdown() {
         if (specimenSection) {
             specimenSection.style.display = 'none';
         }
+        renderSelectedTests();
     } else {
         console.log('[DEBUG] No request category selected');
     }
@@ -1647,6 +1668,7 @@ function updateSpecimenSectionVisibility() {
             specimenSection.style.display = 'none';
         }
     }
+    renderSelectedTests();
 }
 
 // Attach event listeners to Request Category radios
@@ -1809,6 +1831,12 @@ document.getElementById('createDiagnosticRequestModal').addEventListener('shown.
     document.getElementById('requestStatusOnHold').checked = false;
     updateStatusReasonVisibility();
     
+    // Clear the specimens (tubes) and their tags
+    if (window.SpecimenTagging) SpecimenTagging.reset();
+    const specimenCollectedBox = document.getElementById('specimenCollected');
+    if (specimenCollectedBox) specimenCollectedBox.checked = false;
+    updateSpecimenSectionVisibility();
+
     // Clear specimen fields
     document.getElementById('specimenType').value = '';
     document.getElementById('specimenTypeCode').value = '';
